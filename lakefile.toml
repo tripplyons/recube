@@ -1,0 +1,14 @@
+name = "gamecube"
+defaultTargets = ["bench"]
+
+[[lean_lib]]
+name = "Recomp"
+globs = ["Spec", "Spec.+", "Impl", "Impl.+", "Proof", "Proof.+"]
+
+[[lean_exe]]
+name = "bench"
+root = "Main"
+
+[[lean_exe]]
+name = "recomp"
+root = "Tool"
