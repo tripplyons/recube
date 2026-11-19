@@ -1,7 +1,7 @@
-import Proof.PsqLoad
-import Proof.PsqStore
+import Proof.Psq.Load
+import Proof.Psq.Store
 
-/-! Editable. `psq_l`, `psq_lu`, `psq_st`, `psq_stu` meet `TrOk`. -/
+/-! `psq_l`, `psq_lu`, `psq_st`, `psq_stu` meet `TrOk`. -/
 
 namespace Proof
 open Spec Arm Impl Lemmas

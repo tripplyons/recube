@@ -1,4 +1,4 @@
-/-! Pinned. Guest words, guest memory, and the executable image read from a DOL file. -/
+/-! Guest words, guest memory, and the executable image read from a DOL file. -/
 namespace Spec
 
 /-- A 32-bit guest word. -/

@@ -1,6 +1,6 @@
 import Spec
 
-/-! Editable. Register names for recompiled blocks. -/
+/-! Register names for recompiled blocks. -/
 namespace Impl
 open Spec Arm
 

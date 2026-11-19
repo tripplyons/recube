@@ -1,6 +1,6 @@
-import Proof.Blocks
+import Proof.Block
 
-/-! Editable. Block chaining and the top-level correctness theorem. -/
+/-! Block chaining and the top-level correctness theorem. -/
 
 namespace Proof
 open Spec Arm Impl

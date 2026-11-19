@@ -1,13 +1,13 @@
-// Pinned dispatcher. ids_run(ctx, mem) runs the guest until its status slot is nonzero.
+// The dispatcher. run_blocks(ctx, mem) runs the guest until its status slot is nonzero.
 // Register convention for recompiled blocks (matches Spec.Arm):
 //   x27 = context base, x28 = guest memory base. Blocks never write x18 or x27-x31.
 //   Blocks may clobber x0-x17, x19-x26, v0-v31 and the flags. They return with `ret`.
 //   The FPCR keeps its default value (round to nearest, no flush to zero, no default NaN).
-//   ids_lookup is a C function; it preserves x19-x28 and aborts if no block exists.
+//   lookup_block is a C function; it preserves x19-x28.
     .text
     .p2align 2
-    .globl _ids_run
-_ids_run:
+    .globl _run_blocks
+_run_blocks:
     stp x29, x30, [sp, #-160]!
     mov x29, sp
     stp x19, x20, [sp, #16]
@@ -24,7 +24,7 @@ _ids_run:
 1:  ldr w0, [x27, #148]          // status (slot 37)
     cbnz w0, 3f
     ldr w0, [x27, #144]          // pc (slot 36)
-    bl _ids_lookup
+    bl _lookup_block
     blr x0
     b 1b
 3:  ldp d8, d9, [sp, #96]

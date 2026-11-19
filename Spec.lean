@@ -2,9 +2,12 @@ import Spec.Image
 import Spec.Fp
 import Spec.Ppc
 import Spec.Arm
-import Spec.Render
 
-/-! Pinned. What it means for a recompiled program to be correct.
+/-! What it means for a recompiled program to be correct.
+
+This file and the modules it imports are the statement that Lean checks the proof in
+`Proof/` against. To know what is proved, read these and nothing else. `Spec.Render`,
+which prints a program as assembly, is trusted in the same way, but no theorem mentions it.
 
 The runtime keeps the guest state in 2048 32-bit context slots and guest memory:
 slots 0-31 hold r0-r31, then CR (32), XER (33), LR (34), CTR (35), PC (36), the status
@@ -43,7 +46,7 @@ def ProgramCorrect (img : Image) (p : Arm.Program) : Prop :=
   ∀ s t : Arm.State, (toPpc s).pc = b.entry → (toPpc s).status = 0 →
     Arm.Run p j 0 s t → ∃ k, toPpc t = Ppc.run img k (toPpc s)
 
-/-- The contract statement: the recompiler is correct for every image. -/
+/-- The correctness statement: the recompiler is correct for every image. -/
 def RecompCorrect (recompile : Image → Arm.Program) : Prop :=
   ∀ img, ProgramCorrect img (recompile img)
 

@@ -1,6 +1,6 @@
-import Proof
+import Proof.Integer
 
-/-! Editable. Floating-point registers in the context, and the opcode 59 and 63 translations. -/
+/-! Floating-point registers in the context, and the opcode 59 and 63 translations. -/
 namespace Proof
 open Spec Arm Impl Lemmas
 set_option linter.unusedSimpArgs false

@@ -1,6 +1,6 @@
 import Spec.Arm
 
-/-! Pinned. Prints an `Arm.Program` as Apple AArch64 assembly.
+/-! Prints an `Arm.Program` as Apple AArch64 assembly.
 
 Block `j` instruction `i` gets the label `Lb{j}_{i}`, and block `j` also starts at the
 symbol `_b{j}`. A branch to an instruction or block that does not exist names an
@@ -8,7 +8,7 @@ undefined label, so the assembler rejects it. Every block ends with `brk #0`, so
 off the end traps instead of entering the next block. Jumps between blocks name the
 block symbol, and the file uses `.subsections_via_symbols`, so each block is a separate
 atom: when the code is larger than the 128 MiB reach of `b`, the linker inserts branch
-islands. The table `_ids_block_table` lists each block's guest entry address and code. -/
+islands. The table `_block_table` lists each block's guest entry address and code. -/
 namespace Spec.Render
 open Spec.Arm
 
@@ -133,12 +133,12 @@ def program (p : Program) : String := Id.run do
       out := out.push s!"{label j i}:"
       out := out.push s!"\t{instr j b.code[i]}"
     out := out.push "\tbrk #0"
-  out := out ++ #["\t.data", "\t.p2align 3", "\t.globl _ids_block_table", "_ids_block_table:"]
+  out := out ++ #["\t.data", "\t.p2align 3", "\t.globl _block_table", "_block_table:"]
   for h : j in [0:p.blocks.size] do
     let b := p.blocks[j]
     out := out.push s!"\t.long {b.entry.toNat}, 0"
     out := out.push (if b.code.size = 0 then "\t.quad 0" else s!"\t.quad {blockSym j}")
-  out := out ++ #["\t.globl _ids_block_count", "_ids_block_count:", s!"\t.quad {p.blocks.size}", "\t.subsections_via_symbols", ""]
+  out := out ++ #["\t.globl _block_count", "_block_count:", s!"\t.quad {p.blocks.size}", "\t.subsections_via_symbols", ""]
   return "\n".intercalate out.toList
 
 end Spec.Render

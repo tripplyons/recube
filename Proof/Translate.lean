@@ -1,6 +1,6 @@
 import Proof.Psq
 
-/-! Editable. Every translation meets `TrOk`. -/
+/-! Every translation meets `TrOk`. -/
 
 namespace Proof
 open Spec Arm Impl Lemmas
@@ -18,7 +18,7 @@ theorem memOp_ok (w : W) (t : Tr) (h : memOp w = some t) : TrOk w t := by
     | (simp only [loadOp, storeOp, loadVal, storeVal, bind, Option.bind, pure, Option.some.injEq] at h; subst h
        apply memTr_ok <;> intro s <;> (try intro hr) <;> (try simp only [Ppc.exec, hop]) <;>
        by_cases h0 : fld w 11 15 = 0 <;>
-       simp_all [eaD, ldA0, ldg, stg, rA, rB, rD, ramCheck, lsl0, advance, Ppc.State.next, Ppc.State.external, lhz_eq, lha_eq, sth_eq]
+       simp_all [eaD, ldA0, ldg, stg, rA, rD, ramCheck, lsl0, advance, Ppc.State.next, Ppc.State.external, lhz_eq, lha_eq, sth_eq]
        done)
 theorem translate_ok (w : W) (t : Tr) (h : translate w = some t) : TrOk w t := by
   unfold translate at h

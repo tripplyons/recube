@@ -1,32 +1,45 @@
-import Spec
 import Impl
+import Spec.Render
 
-/-! Pinned benchmark driver.
+/-! `recomp [--bare] game.dol outdir`: recompile a DOL and link it with the runtime.
 
-`bench game.dol` recompiles the DOL with `Impl.recompile`, prints the program with
-`Spec.Render.program`, links it with the pinned runtime using Apple clang, runs it,
-and prints the runtime's report of the final guest state. Any failure exits nonzero. -/
+It writes `outdir/blocks.s`, the recompiled blocks as assembly, and `outdir/game`, a
+native executable that runs them. `outdir/game game.dol` loads the same DOL into guest
+memory and starts the guest. By default the executable contains the game host
+(`runtime/host.c`). With `--bare` it has no environment and prints the final guest state
+when the guest stops (`runtime/bare.c`); the benchmarks use this form.
+
+Run it from the repository root, because it reads the runtime sources from `runtime/`. -/
 
 def fail (msg : String) : IO UInt32 := do
   IO.eprintln msg
   return 1
 
 def main (args : List String) : IO UInt32 := do
-  let [dol] := args | fail "usage: bench game.dol"
+  let (bare, args) := match args with
+    | "--bare" :: rest => (true, rest)
+    | _ => (false, args)
+  let [dol, out] := args | fail "usage: recomp [--bare] game.dol outdir"
+  let t0 ← IO.monoMsNow
+  let stamp (what : String) : IO Unit := do
+    IO.eprintln s!"[{(← IO.monoMsNow) - t0} ms] {what}"
   let some img := Spec.Dol.parse (← IO.FS.readBinFile dol) | fail s!"{dol}: not a valid DOL"
-  let asm := Spec.Render.program (Impl.recompile img)
-  let dir ← IO.FS.createTempDir
-  let exe := (dir / "game").toString
+  let pcs := Impl.textPCs img
+  let untranslated := pcs.filter fun pc => (img.fetch pc >>= Impl.translate).isNone
+  stamp s!"text words: {pcs.length}, untranslated: {untranslated.length}"
+  let prog := Impl.recompile img
+  stamp s!"recompiled {prog.blocks.size} blocks"
+  let asm := Spec.Render.program prog
+  let dir := System.FilePath.mk out
+  IO.FS.createDirAll dir
   IO.FS.writeFile (dir / "blocks.s") asm
+  stamp s!"rendered {asm.length} bytes of assembly"
+  let frontEnd := if bare then "runtime/bare.c" else "runtime/host.c"
   let cc ← IO.Process.output {
     cmd := "/usr/bin/clang"
-    args := #["-O2", "-o", exe, "runtime/runtime.c", "runtime/dispatch.S", (dir / "blocks.s").toString] }
+    args := #["-O2", "-o", (dir / "game").toString, "runtime/guest.c", frontEnd,
+      "runtime/dispatch.S", (dir / "blocks.s").toString] }
   if cc.exitCode != 0 then
-    IO.FS.removeDirAll dir
-    return ← fail s!"clang failed:\n{cc.stderr}"
-  let run ← IO.Process.output { cmd := exe, args := #[dol] }
-  IO.FS.removeDirAll dir
-  if run.exitCode != 0 then
-    return ← fail s!"guest run failed ({run.exitCode}):\n{run.stderr}"
-  IO.print run.stdout
+    return ← fail s!"clang failed:\n{cc.stderr.take 4000}"
+  stamp s!"linked {dir / "game"}"
   return 0

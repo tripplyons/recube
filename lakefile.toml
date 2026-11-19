@@ -1,14 +1,12 @@
 name = "gamecube"
-defaultTargets = ["bench"]
+defaultTargets = ["Recomp", "recomp"]
 
+# The specification, the recompiler, and the proof. Building it checks the proof.
 [[lean_lib]]
 name = "Recomp"
 globs = ["Spec", "Spec.+", "Impl", "Impl.+", "Proof", "Proof.+"]
 
-[[lean_exe]]
-name = "bench"
-root = "Main"
-
+# The command-line recompiler.
 [[lean_exe]]
 name = "recomp"
-root = "Tool"
+root = "Main"

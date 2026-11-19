@@ -1,6 +1,6 @@
-import Proof.Fp
+import Proof.Float
 
-/-! Editable. Paired-single arithmetic, moves and merges (opcode 4). -/
+/-! Paired-single arithmetic, moves and merges (opcode 4). -/
 
 namespace Proof
 open Spec Arm Impl Lemmas
@@ -57,7 +57,7 @@ theorem psBoth_ok (w : W) (s0 s1 : List Instr) (f0 f1 : Ppc.State → Fp.D)
   generalize execAll s0 s = t0 at a0 a2
   have b := h1 (execAll [.fop1 .mov 4 0] t0)
   have e0 : toPpc (execAll [.fop1 .mov 4 0] t0) = toPpc s := by simp [a0]
-  have e4 : (execAll [.fop1 .mov 4 0] t0).d 4 = f0 (toPpc s) := by simp [a2, a0, FOp1.apply]
+  have e4 : (execAll [.fop1 .mov 4 0] t0).d 4 = f0 (toPpc s) := by simp [a2, FOp1.apply]
   rw [e0, e4] at b
   obtain ⟨b0, b4, b2⟩ := b
   generalize execAll s1 _ = t1 at b0 b4 b2
@@ -102,6 +102,6 @@ theorem paired_ok (w : W) (s : State) (hop : fld w 0 5 = 4) (c : List Instr) (h 
     | skip
   generalize hj : fld w 21 30 = j at h ⊢
   split at h <;> (try simp at h) <;> (try subst h) <;>
-    simp [psBoth, needEnv, Ppc.State.external, execAll_append, State.rs, FOp1.apply, ldF, stF, stF1, rA, rB, rD, advance, Ppc.State.next, Ppc.State.setPs, lsl0, psel]
+    simp [psBoth, needEnv, Ppc.State.external, execAll_append, FOp1.apply, stF, stF1, rA, rB, rD, advance, Ppc.State.next, Ppc.State.setPs, psel]
 
 end Proof

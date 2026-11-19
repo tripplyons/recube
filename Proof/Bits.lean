@@ -1,6 +1,6 @@
 import Spec
 
-/-! Editable. Bit-vector facts that connect AArch64 operations to PowerPC semantics. -/
+/-! Bit-vector facts that connect AArch64 operations to PowerPC semantics. -/
 namespace Lemmas
 open Spec Arm
 

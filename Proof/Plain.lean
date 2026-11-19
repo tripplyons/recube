@@ -1,6 +1,6 @@
 import Proof.Paired
 
-/-! Editable. Each translated instruction simulates `Spec.Ppc.exec`, and so the
+/-! Each translated instruction simulates `Spec.Ppc.exec`, and so the
 recompiled program meets `Spec.RecompCorrect`. -/
 namespace Proof
 open Spec Arm Impl Lemmas
@@ -98,7 +98,7 @@ theorem sraw_ok (w : W) (s : State) (hop : fld w 0 5 = 31) (hx : fld w 21 30 = 7
         simp_all [mask_n _ hn', and63, BitVec.msb_eq_getLsbD_last]
 
 theorem logical_ok (w : W) (s : State) (hop : fld w 0 5 = 31) (c : List Instr)
-    (ha : tr31arith w (fld w 21 30) = none) (h : tr31logical w (fld w 21 30) = some c) :
+    (h : tr31logical w (fld w 21 30) = some c) :
     toPpc (execAll c s) = Ppc.exec w (toPpc s) := by
   by_cases h824 : fld w 21 30 = 824
   · exact srawi_ok w s hop h824 c h
@@ -197,7 +197,7 @@ theorem tr31_ok (w : W) (s : State) (hop : fld w 0 5 = 31) (body : List Instr) (
   | none =>
     cases hl : tr31logical w (fld w 21 30) with
     | some c =>
-      simp only [tr31, ha, hl, Option.some.injEq] at h; subst h; exact logical_ok w s hop _ ha hl
+      simp only [tr31, ha, hl, Option.some.injEq] at h; subst h; exact logical_ok w s hop _ hl
     | none => exact rest_ok w s hop body ha hl h
 
 /-! ## Opcode 19 -/

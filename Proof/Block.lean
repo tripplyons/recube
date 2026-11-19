@@ -1,6 +1,6 @@
-import Proof.Trans
+import Proof.Translate
 
-/-! Editable. Straight-line block code. -/
+/-! Straight-line block code. -/
 namespace Proof
 open Spec Arm Impl
 

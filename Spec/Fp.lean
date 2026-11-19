@@ -1,6 +1,6 @@
 import Spec.Image
 
-/-! Pinned. IEEE 754 values as raw bits, and the operations that the guest model
+/-! IEEE 754 values as raw bits, and the operations that the guest model
 (`Spec.Ppc`) and the host model (`Spec.Arm`) share.
 
 `D` is a binary64 value and `S` a binary32 value. Arithmetic and the conversions

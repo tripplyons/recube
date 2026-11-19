@@ -1,5 +1,12 @@
-import Spec
+import Spec.Render
 open Spec Arm
+
+/-! Prints one block that holds the integer, memory, and branch instruction forms, so the
+assembler can check that `Spec.Render` prints each one as valid assembly:
+
+    lake env lean --run tools/RenderCheck.lean | clang -c -x assembler -o /dev/null -
+
+It does not cover the floating-point instructions. -/
 
 def r (n : Nat) (h : n ≤ 26 ∧ n ≠ 18 := by decide) : Reg := ⟨Fin.ofNat 32 n, by simpa [Fin.ofNat, Nat.mod_eq_of_lt (show n < 32 by omega)] using h⟩
 

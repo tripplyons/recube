@@ -1,6 +1,6 @@
-import Proof.Mem
+import Proof.Memory
 
-/-! Editable. Lemmas for the paired-single loads and stores (`psq_l`, `psq_st`). -/
+/-! Lemmas for the paired-single loads and stores (`psq_l`, `psq_st`). -/
 
 namespace Proof
 open Spec Arm Impl Lemmas
@@ -91,7 +91,7 @@ theorem gt_flags (a c b : W) (h : ~~~c = b) :
   simp only [BitVec.not_not] at h2
   rw [h2]
   apply propext
-  simp only [decide_eq_false_iff_not, BitVec.slt_iff_toInt_lt, Bool.eq_false_iff, ne_eq, decide_eq_true_eq]
+  simp only [BitVec.slt_iff_toInt_lt, Bool.eq_false_iff, ne_eq, decide_eq_true_eq]
   constructor
   · rintro ⟨ha, hb⟩
     have : a.toInt ≠ (~~~c).toInt := fun e => ha (BitVec.eq_of_toInt_eq e)
