@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""prelink.py DISC OUTDIR: build the image that recomp translates from a disc.
+"""prelink.py DISC OUTDIR: build the image that recube translates from a disc.
 
 A game keeps code outside its boot DOL in two places. Relocatable modules (REL files)
 are loaded to heap addresses and linked by OSLink at run time. The exception vectors

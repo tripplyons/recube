@@ -158,7 +158,7 @@ int main(int argc, char **argv) {
                         "  --seconds N      stop after N seconds of guest time\n"
                         "  --speed X        run guest time X times as fast as real time\n"
                         "  --card FILE      memory card image for slot A, \"none\" for an empty slot\n"
-                        "                   (default: ~/Library/Application Support/gamecube/GAMEID.raw)\n"
+                        "                   (default: ~/Library/Application Support/recube/GAMEID.raw)\n"
                         "  --dump DIR       write frames to DIR as PNG files\n"
                         "  --dump-every N   write every Nth frame only\n"
                         "  --volume X       sound output volume from 0 to 1 (default 1)\n"
@@ -179,7 +179,7 @@ int main(int argc, char **argv) {
     if (!card) {
         /* One card for each game, named by the game ID at the start of memory. */
         const char *home = getenv("HOME");
-        snprintf(card_path, sizeof card_path, "%s/Library/Application Support/gamecube", home ? home : ".");
+        snprintf(card_path, sizeof card_path, "%s/Library/Application Support/recube", home ? home : ".");
         mkdir(card_path, 0755);
         size_t n = strlen(card_path);
         snprintf(card_path + n, sizeof card_path - n, "/%.6s.raw", (const char *)guest_mem + RAM_BASE);
@@ -194,6 +194,6 @@ int main(int argc, char **argv) {
     /* The window shows the game's name from the disc header. */
     char title[0x41] = { 0 };
     disc_read(0x20, (uint8_t *)title, 0x40);
-    if (headless) run(); else window_run(run, scale, title[0] ? title : "GameCube");
+    if (headless) run(); else window_run(run, scale, title[0] ? title : "recube");
     return 0;
 }

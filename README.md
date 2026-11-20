@@ -1,9 +1,9 @@
-# GameCube static recompiler
+# Recube
 
-This project translates the PowerPC (Gekko) code of a GameCube DOL file into AArch64
-assembly ahead of time, and links it into a native macOS executable. The recompiler is
-written in Lean 4, and Lean checks a proof that the code it emits behaves as the guest
-program does.
+Recube is a static recompiler for GameCube games. It translates the PowerPC (Gekko) code
+of a GameCube DOL file into AArch64 assembly ahead of time, and links it into a native
+macOS executable. The recompiler is written in Lean 4, and Lean checks a proof that the
+code it emits behaves as the guest program does.
 
 ## What is proved
 
@@ -42,7 +42,7 @@ The theorem also does not say that a block returns.
 | `Spec.lean`, `Spec/` | The correctness statement and the two machine models. |
 | `Impl.lean`, `Impl/` | The recompiler. `Impl.lean` describes its structure. |
 | `Proof.lean`, `Proof/` | The proof. `Proof.lean` lists the modules in order. |
-| `Main.lean` | The `recomp` command. |
+| `Main.lean` | The `recube` command. |
 | `runtime/` | The dispatcher, the bare runner `bare.c`, and the game host in `host/`. |
 | `bench/` | Four guest benchmark programs and the script that runs them. |
 | `tools/` | Scripts that make DOL files from discs and ELF files, and a check of the assembly printer. |
@@ -60,10 +60,10 @@ This builds the recompiler and checks the whole proof. It takes about one minute
 
 ## Recompile a program
 
-    .lake/build/bin/recomp --bare program.dol out
+    .lake/build/bin/recube --bare program.dol out
     out/game program.dol
 
-`recomp` writes the assembly to `out/blocks_N.s` and the executable to `out/game`. Run it
+`recube` writes the assembly to `out/blocks_N.s` and the executable to `out/game`. Run it
 from the repository root, because it reads the runtime sources from `runtime/`. With
 `--bare`, the executable gives the guest no environment. It runs the DOL and prints the
 final guest state when the guest stops.
@@ -71,7 +71,7 @@ final guest state when the guest stops.
 ## Recompile a game
 
     tools/prelink.py DISC out
-    .lake/build/bin/recomp out/game.dol out
+    .lake/build/bin/recube out/game.dol out
     out/game DISC
 
 `DISC` is a disc image in ISO (GCM) or CISO format. `prelink.py` takes the boot DOL from
@@ -93,7 +93,7 @@ without a new recompilation.
 | Option | Effect |
 | --- | --- |
 | `--scale N` | Render at N times the console's resolution. The default is 2. |
-| `--card FILE` | Memory card image for slot A. `none` leaves the slot empty. The default is `~/Library/Application Support/gamecube/GAMEID.raw`. |
+| `--card FILE` | Memory card image for slot A. `none` leaves the slot empty. The default is `~/Library/Application Support/recube/GAMEID.raw`. |
 | `--volume X` | Sound output volume from 0 to 1. |
 | `--headless` | Run without a window and without sound output. |
 | `--frames N`, `--seconds N` | Stop after N frames, or after N seconds of guest time. |

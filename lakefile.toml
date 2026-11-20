@@ -1,12 +1,12 @@
-name = "gamecube"
-defaultTargets = ["Recomp", "recomp"]
+name = "recube"
+defaultTargets = ["Recube", "recube"]
 
 # The specification, the recompiler, and the proof. Building it checks the proof.
 [[lean_lib]]
-name = "Recomp"
+name = "Recube"
 globs = ["Spec", "Spec.+", "Impl", "Impl.+", "Proof", "Proof.+"]
 
 # The command-line recompiler.
 [[lean_exe]]
-name = "recomp"
+name = "recube"
 root = "Main"

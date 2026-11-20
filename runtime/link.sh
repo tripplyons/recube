@@ -1,6 +1,6 @@
 #!/bin/sh
 # link.sh [--bare] OUTDIR: link OUTDIR/blocks_*.o with the runtime into OUTDIR/game.
-# recomp runs it. Run it again by hand after a change to the runtime; the recompiled
+# recube runs it. Run it again by hand after a change to the runtime; the recompiled
 # blocks are not rebuilt. The game host embeds OUTDIR/game.dol and OUTDIR/modules.bin.
 set -e
 bare=0

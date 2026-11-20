@@ -107,7 +107,7 @@ void window_run(void (*guest)(void), int scale, const char *title) { @autoreleas
     view.wantsLayer = YES;
     window.contentView = view;
     window.delegate = delegate;
-    window.title = [NSString stringWithCString:title encoding:NSISOLatin1StringEncoding] ?: @"GameCube";
+    window.title = [NSString stringWithCString:title encoding:NSISOLatin1StringEncoding] ?: @"recube";
     window.contentAspectRatio = NSMakeSize(4, 3);
     [window center];
     [window makeKeyAndOrderFront:nil];

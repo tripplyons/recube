@@ -6,11 +6,11 @@ set -e
 cd "$(dirname "$0")/.."
 RUNS=${RUNS:-5}
 [ $# -gt 0 ] || set -- crc sort matmul mixed
-lake build recomp
+lake build recube
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 for p in "$@"; do
-  .lake/build/bin/recomp --bare "bench/$p.dol" "$out/$p" 2>"$out/$p.log" || { cat "$out/$p.log" >&2; exit 1; }
+  .lake/build/bin/recube --bare "bench/$p.dol" "$out/$p" 2>"$out/$p.log" || { cat "$out/$p.log" >&2; exit 1; }
   best=
   for _ in $(seq "$RUNS"); do
     t=$( { /usr/bin/time -p "$out/$p/game" "bench/$p.dol" >"$out/$p.out"; } 2>&1 | awk '/^real/ { print $2 }' )

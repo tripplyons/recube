@@ -1,7 +1,7 @@
 import Impl
 import Spec.Render
 
-/-! `recomp [--bare] game.dol outdir`: recompile a DOL and link it with the runtime.
+/-! `recube [--bare] game.dol outdir`: recompile a DOL and link it with the runtime.
 
 It writes the recompiled blocks as assembly to `outdir/blocks_N.s`, in parts of
 `partBlocks` blocks because the assembler limits the size of one file, and the block
@@ -31,7 +31,7 @@ def main (args : List String) : IO UInt32 := do
   let (bare, args) := match args with
     | "--bare" :: rest => (true, rest)
     | _ => (false, args)
-  let [dol, out] := args | fail "usage: recomp [--bare] game.dol outdir"
+  let [dol, out] := args | fail "usage: recube [--bare] game.dol outdir"
   let t0 ← IO.monoMsNow
   let stamp (what : String) : IO Unit := do
     IO.eprintln s!"[{(← IO.monoMsNow) - t0} ms] {what}"
