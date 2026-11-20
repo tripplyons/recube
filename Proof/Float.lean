@@ -221,11 +221,11 @@ macro "fpsimp" : tactic => `(tactic| (simp [h31, State.rs, Cond.holds,
   Ppc.State.next, Ppc.State.setPs0, Ppc.State.setPs, Fp.roundS, Ppc.negNum, Ppc.setCrBit, Ppc.setCrField, cmp_self_un, ctiwCode, lsl0, LogOp.apply64, Shift.apply64, LogOp.setsFlags, Ppc.ctiw, neg_abs, pack, mffs_pack, mffs_pack', ctiw_pack, Fp.one, fsel_flags]))
 
 theorem arith63_ok (w : W) (s : State) (hop : fld w 0 5 = 63) (c : List Instr) (h : fpArith w false = some c) :
-    toPpc (execAll c s) = Ppc.exec w (toPpc s) := by
+    toPpc (execAll c s) = Ppc.execCore w (toPpc s) := by
   unfold fpArith at h
   have h31 : ¬ fld w 31 31 = 1 := by intro h1; simp [h1] at h
   simp only [h31, if_false, Bool.false_eq_true, Option.map, List.append_nil] at h
-  simp only [Ppc.exec, hop, Ppc.fp63]
+  simp only [Ppc.execCore, hop, Ppc.fp63]
   generalize hk : fld w 26 30 = k at h ⊢
   split at h <;> rename_i hm <;> (try simp at h) <;> (try subst h) <;> revert hm <;>
   split <;> intro hm <;> simp at hm <;> subst hm <;> fpsimp
@@ -256,17 +256,17 @@ theorem crValue_fcmp (c : Fp.Cmp) :
     rw [fpccTail_mem]; simp
 
 theorem arith59_ok (w : W) (s : State) (hop : fld w 0 5 = 59) (c : List Instr) (h : fpArith w true = some c) :
-    toPpc (execAll c s) = Ppc.exec w (toPpc s) := by
+    toPpc (execAll c s) = Ppc.execCore w (toPpc s) := by
   unfold fpArith at h
   have h31 : ¬ fld w 31 31 = 1 := by intro h1; simp [h1] at h
   simp only [h31, if_false, if_true, Option.map] at h
-  simp only [Ppc.exec, hop, Ppc.fp59]
+  simp only [Ppc.execCore, hop, Ppc.fp59]
   generalize hk : fld w 26 30 = k at h ⊢
   split at h <;> rename_i hm <;> (try simp at h) <;> (try subst h) <;> revert hm <;>
   split <;> intro hm <;> simp at hm <;> subst hm <;> fpsimp
 
 theorem fp63_ok (w : W) (s : State) (hop : fld w 0 5 = 63) (c : List Instr) (h : Impl.fp63 w = some c) :
-    toPpc (execAll c s) = Ppc.exec w (toPpc s) := by
+    toPpc (execAll c s) = Ppc.execCore w (toPpc s) := by
   unfold Impl.fp63 at h
   cases ha : fpArith w false with
   | some c' => rw [ha] at h; simp only [Option.some.injEq] at h; subst h; exact arith63_ok w s hop c' ha
@@ -277,7 +277,7 @@ theorem fp63_ok (w : W) (s : State) (hop : fld w 0 5 = 63) (c : List Instr) (h :
     intro hm; simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
     rcases hm with hm|hm|hm|hm|hm|hm|hm|hm|hm|hm <;> simp [fpArith, hm, h31] at ha
   simp only [h31, if_false] at h
-  simp only [Ppc.exec, hop, Ppc.fp63]
+  simp only [Ppc.execCore, hop, Ppc.fp63]
   split
   · rename_i r hr; exfalso; revert hn hr; generalize fld w 26 30 = j; intro hn hr; split at hr <;> simp_all
   generalize hk : fld w 21 30 = k at h ⊢

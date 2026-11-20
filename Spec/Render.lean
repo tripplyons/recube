@@ -123,22 +123,34 @@ def instr (blk : Nat) : Instr → String
   | .jmp j => s!"b {blockSym j}"
   | .exit => "ret"
 
-/-- The whole assembly file. -/
-def program (p : Program) : String := Id.run do
+/-- The code of blocks `lo` to `hi - 1`. Each block symbol is visible to the linker but
+not exported, so the code of a large program can be split over several files. -/
+def blocks (p : Program) (lo hi : Nat) : String := Id.run do
   let mut out : Array String := #["\t.text", "\t.p2align 2"]
-  for h : j in [0:p.blocks.size] do
-    let b := p.blocks[j]
+  for j in [lo:hi] do
+    let some b := p.blocks[j]? | continue
+    out := out.push s!"\t.private_extern {blockSym j}"
     out := out.push s!"{blockSym j}:"
     for h : i in [0:b.code.size] do
       out := out.push s!"{label j i}:"
       out := out.push s!"\t{instr j b.code[i]}"
     out := out.push "\tbrk #0"
-  out := out ++ #["\t.data", "\t.p2align 3", "\t.globl _block_table", "_block_table:"]
+  return "\n".intercalate (out.push "").toList
+
+/-- The block table: the guest entry address and the code of every block. -/
+def table (p : Program) : String := Id.run do
+  let mut out : Array String := #["\t.data", "\t.p2align 3", "\t.globl _block_table", "_block_table:"]
   for h : j in [0:p.blocks.size] do
     let b := p.blocks[j]
     out := out.push s!"\t.long {b.entry.toNat}, 0"
     out := out.push (if b.code.size = 0 then "\t.quad 0" else s!"\t.quad {blockSym j}")
-  out := out ++ #["\t.globl _block_count", "_block_count:", s!"\t.quad {p.blocks.size}", "\t.subsections_via_symbols", ""]
+  out := out ++ #["\t.globl _block_count", "_block_count:", s!"\t.quad {p.blocks.size}", ""]
   return "\n".intercalate out.toList
+
+/-- The end of every assembly file. -/
+def trailer : String := "\t.subsections_via_symbols\n"
+
+/-- The whole program as one assembly file. -/
+def program (p : Program) : String := blocks p 0 p.blocks.size ++ table p ++ trailer
 
 end Spec.Render

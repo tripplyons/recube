@@ -15,7 +15,7 @@ def eaQ (w : W) (upd : Bool) : List Instr :=
 
 /-- `hs` when x1 is outside RAM or x8 is nonzero (x8 is 0 or 0x80000000). -/
 def psqGuard : List Instr :=
-  movi x2 0x80000000 ++ [lsl0 .eor x2 x1 x2, lsl0 .orr x2 x2 x8] ++ movi x5 0x01800000 ++
+  movi x2 0x80000000 ++ [lsl0 .eor x2 x1 x2, lsl0 .orr x2 x2 x8] ++ movi x5 0x04000000 ++
   [.subReg true .zr (.reg x2) (.reg x5) .lsl 0]
 
 /-- x7 := GQR `i`; x9 := the load (bits 16-18) or store (bits 0-2) type; then the guard. -/

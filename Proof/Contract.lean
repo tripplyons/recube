@@ -11,14 +11,14 @@ guard means the guest needs its environment; otherwise the body simulates the gu
 structure TrOk (w : W) (t : Tr) : Prop where
   view : ∀ s, toPpc (execAll t.pre s) = toPpc s
   stop : ∀ c s, t.guard = some c → c.holds (execAll t.pre s) = true →
-    Ppc.exec w (toPpc s) = (toPpc s).external
+    Ppc.execCore w (toPpc s) = (toPpc s).external
   go : ∀ s, (∀ c, t.guard = some c → c.holds (execAll t.pre s) = false) →
-    toPpc (execAll t.body (execAll t.pre s)) = Ppc.exec w (toPpc s)
+    toPpc (execAll t.body (execAll t.pre s)) = Ppc.execCore w (toPpc s)
 
 theorem ramCheck_hs (s : State) :
     Cond.hs.holds (execAll ramCheck s) = !isRam (s.r (.reg x1)) := by
   generalize ha : s.r (.reg x1) = a
-  have hc := sub_c (a ^^^ 2147483648#32) 0x01800000#32
+  have hc := sub_c (a ^^^ 2147483648#32) 0x04000000#32
   simp at hc
   simp [ramCheck, isRam, ha, lsl0, hc, BitVec.ult]
 
@@ -27,9 +27,9 @@ theorem ramCheck_view (s : State) : toPpc (execAll ramCheck s) = toPpc s := by
 
 theorem memTr_ok (w : W) (ea body : List Instr)
     (hv : ∀ s, toPpc (execAll ea s) = toPpc s)
-    (hs : ∀ s, isRam ((execAll ea s).r (.reg x1)) = false → Ppc.exec w (toPpc s) = (toPpc s).external)
+    (hs : ∀ s, isRam ((execAll ea s).r (.reg x1)) = false → Ppc.execCore w (toPpc s) = (toPpc s).external)
     (hg : ∀ s, isRam ((execAll ea s).r (.reg x1)) = true →
-      toPpc (execAll body (execAll ramCheck (execAll ea s))) = Ppc.exec w (toPpc s)) :
+      toPpc (execAll body (execAll ramCheck (execAll ea s))) = Ppc.execCore w (toPpc s)) :
     TrOk w (memTr ea body) := by
   constructor
   · intro s; simp only [memTr, execAll_append, ramCheck_view, hv]

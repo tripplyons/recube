@@ -1,140 +1,13 @@
-import Proof.Translate
+import Proof.Block.Base
 
-/-! Straight-line block code. -/
+/-! A block simulates its guest instructions in order. -/
 namespace Proof
 open Spec Arm Impl
 
-theorem next_data (ins : Instr) (h : isData ins = true) (blk i : Nat) (s : State) :
-    next ins blk i s = some (blk, i + 1, (exec ins s).getD s) := by
-  cases ins <;> simp_all [isData, next, exec]
-
-theorem exec_ctx_keep (i : Instr) (k : Fin 2048) (hd : isData i = true) (hw : writesSlot k i = false)
-    (s : State) : ((exec i s).getD s).ctx k = s.ctx k := by
-  cases i <;> simp only [isData, writesSlot, Bool.false_eq_true, beq_eq_false_iff_ne, ne_eq] at hd hw <;>
-    simp only [exec, Option.getD_some] <;> (try split) <;> (try simp [State.flags]) <;>
-    (try exact absurd (Eq.symm ‹_›) hw)
-  all_goals first | (exfalso; omega) | (intro h; exfalso; omega)
-
-theorem execAll_ctx_keep (l : List Instr) (k : Fin 2048) (hd : l.all isData = true)
-    (hw : l.all (fun i => !writesSlot k i) = true) (s : State) : (execAll l s).ctx k = s.ctx k := by
-  induction l generalizing s with
-  | nil => rfl
-  | cons i is ih =>
-    simp only [List.all_cons, Bool.and_eq_true] at hd hw
-    rw [execAll_cons, ih hd.2 hw.2, exec_ctx_keep i k hd.1 (by simpa using hw.1)]
-
-theorem exec_setCtx_comm (i : Instr) (k : Fin 2048) (v : W) (hd : isData i = true) (hw : writesSlot k i = false)
-    (hr : readsSlot k i = false) (s : State) :
-    (exec i (setCtx s k v)).getD (setCtx s k v) = setCtx ((exec i s).getD s) k v := by
-  cases i <;> simp only [isData, writesSlot, readsSlot, Bool.false_eq_true, beq_eq_false_iff_ne, ne_eq] at hd hw hr <;>
-    simp only [exec, Option.getD_some] <;> (try split) <;> simp_all [-mem_toPpc]
-  all_goals first
-    | rw [setCtx_other _ _ _ _ hr]
-    | (rw [setCtx_fixed _ _ _ _ (by simp only [ne_eq]; omega), setCtx_fixed _ _ _ _ (by simp only [ne_eq]; omega)])
-    | (simp only [setCtx]; done)
-    | (simp only [setCtx]; congr 1; funext i; split <;> split <;> simp_all; done)
-    | (simp only [setCtx]; congr 1; funext i; split <;> (try split) <;> (try split) <;> (try intro he) <;> simp_all [Fin.ext_iff] <;> omega)
-
-theorem execAll_setCtx_comm (l : List Instr) (k : Fin 2048) (v : W) (hd : l.all isData = true)
-    (hn : l.all (fun i => !writesSlot k i && !readsSlot k i) = true) (s : State) :
-    execAll l (setCtx s k v) = setCtx (execAll l s) k v := by
-  induction l generalizing s with
-  | nil => rfl
-  | cons i is ih =>
-    simp only [List.all_cons, Bool.and_eq_true, Bool.not_eq_true'] at hd hn
-    rw [execAll_cons, execAll_cons, exec_setCtx_comm i k v hd.1 hn.1.1 hn.1.2, ih hd.2 hn.2]
-
-theorem pcFree_parts (l : List Instr) (h : pcFree l = true) :
-    l.all (fun i => !writesSlot slotPC i && !readsSlot slotPC i) = true ∧
-    l.all (fun i => !writesSlot slotStatus i) = true := by
-  simp only [pcFree, List.all_eq_true, Bool.and_eq_true, Bool.not_eq_true'] at h
-  refine ⟨List.all_eq_true.mpr fun x hx => ?_, List.all_eq_true.mpr fun x hx => ?_⟩ <;>
-    have := h x hx <;> simp_all
-
-theorem chainable_split (body : List Instr) (hc : chainable body = true) :
-    body = preOf body ++ advance ∧ pcFree (preOf body) = true := by
-  simp only [chainable, Bool.and_eq_true, beq_iff_eq] at hc
-  obtain ⟨h1, h2⟩ := hc
-  refine ⟨?_, h2⟩
-  have := List.take_append_drop (body.length - 3) body
-  rw [h1] at this; exact this.symm
-
-theorem advance_toPpc (y : State) : toPpc (execAll advance y) = { toPpc y with pc := (toPpc y).pc + 4 } := by
-  simp [advance]
-
-theorem holds_not (c : Cond) (s : State) : c.not.holds s = !c.holds s := by
-  cases c <;> simp [Cond.not, Cond.holds] <;> cases s.n <;> cases s.v <;> rfl
-
-@[simp] theorem holds_setCtx (c : Cond) (s : State) (k : Fin 2048) (v : W) :
-    c.holds (setCtx s k v) = c.holds s := by
-  cases c <;> simp [Cond.holds]
-
-/-! ## Block items -/
-
-/-- Run block items: `inl` continues with a state, `inr` stops with a state. -/
-def execItems : List Item → State → State ⊕ State
-  | [], s => .inl s
-  | .op i :: r, s => execItems r ((exec i s).getD s)
-  | .exitIf c stub :: r, s => if c.holds s then .inr (execAll stub s) else execItems r s
-
-/-- The final state of an item run. -/
-def outSt : State ⊕ State → State := Sum.elim id id
-
-theorem execItems_append (a b : List Item) (s : State) :
-    execItems (a ++ b) s = (match execItems a s with | .inl u => execItems b u | .inr u => .inr u) := by
-  induction a generalizing s with
-  | nil => rfl
-  | cons it r ih =>
-    cases it with
-    | op i => simp only [List.cons_append, execItems, ih]
-    | exitIf c st => simp only [List.cons_append, execItems]; split <;> simp [ih]
-
-@[simp] theorem execItems_ops (l : List Instr) (s : State) : execItems (l.map .op) s = .inl (execAll l s) := by
-  induction l generalizing s with
-  | nil => rfl
-  | cons i r ih => simp [execItems, ih]
-
-@[simp] theorem itemInstrs_append (a b : List Item) : itemInstrs (a ++ b) = itemInstrs a ++ itemInstrs b := by
-  induction a with
-  | nil => rfl
-  | cons it r ih => cases it <;> simp [itemInstrs, ih]
-
-@[simp] theorem itemInstrs_ops (l : List Instr) : itemInstrs (l.map .op) = l := by
-  induction l with
-  | nil => rfl
-  | cons i r ih => simp [itemInstrs, ih]
-
-theorem stub_toPpc (pc : W) (z : State) :
-    toPpc (execAll (stub pc) z) = { toPpc z with pc := pc, status := 3 } := by
-  simp [stub]
-
-/-- The guard items of an instruction at `pc`. -/
-def guardItems (pc : W) (t : Tr) : List Item :=
-  match t.guard with | some c => [.exitIf c (stub pc)] | none => []
-
-theorem guard_run (pc : W) (t : Tr) (z : State) (r : List Item) :
-    execItems (guardItems pc t ++ r) z =
-      (match t.guard with
-       | some c => if c.holds z then .inr (execAll (stub pc) z) else execItems r z
-       | none => execItems r z) := by
-  unfold guardItems; split <;> simp [execItems]
-
-theorem trItems_eq (pc : W) (t : Tr) (last : Bool) :
-    trItems pc t last = ((if last then movi x3 pc ++ [Instr.strC (.reg x3) slotPC] else []) ++ t.pre).map .op ++
-      (guardItems pc t ++ (if last then t.body else preOf t.body).map .op) := by
-  rcases t with ⟨pre, g, body⟩; cases g <;> simp [trItems, guardItems]
-
-theorem step_eq (img : Image) (x : Ppc.State) (w : W) (hw : img.fetch x.pc = some w) (hs : x.status = 0) :
-    Ppc.step img x = Ppc.exec w x := by
-  simp only [Ppc.step, hs, ne_eq, not_true_eq_false, if_false, hw]
-
-theorem stop_eq (x : Ppc.State) (pc : W) (hp : x.pc = pc) : { x with pc := pc, status := 3 } = x.external := by
-  subst hp; rfl
-
-/-- The last instruction of a block. -/
-theorem last_ok (img : Image) (pc w : W) (t : Tr) (ht : TrOk w t) (hw : img.fetch pc = some w)
-    (s : State) (hst : (toPpc s).status = 0) :
-    toPpc (outSt (execItems (trItems pc t true) s)) = Ppc.run img 1 (toPpc (setCtx s slotPC pc)) := by
+/-- The last instruction of a block, after the MSR[FP] check. -/
+theorem last0_ok (img : Image) (pc w : W) (t : Tr) (ht : TrOk w t) (hw : img.fetch pc = some w)
+    (s : State) (hst : (toPpc s).status = 0) (hfp : Ppc.usesFp w = true → (toPpc s).fpOn = true) :
+    toPpc (outSt (execItems (trItems0 pc t true) s)) = Ppc.run img 1 (toPpc (setCtx s slotPC pc)) := by
   rw [trItems_eq]
   simp only [↓reduceIte]
   rw [execItems_append, execItems_ops]
@@ -143,8 +16,9 @@ theorem last_ok (img : Image) (pc w : W) (t : Tr) (ht : TrOk w t) (hw : img.fetc
   simp only [execAll_append, execAll_movi, execAll_cons, execAll_nil, exec_strC, Option.getD_some, r_w_same]
   generalize hy : setCtx (s.w (.reg x3) pc) slotPC pc = y
   have ey : toPpc y = toPpc (setCtx s slotPC pc) := by rw [← hy]; simp
-  have hstep : Ppc.run img 1 (toPpc (setCtx s slotPC pc)) = Ppc.exec w (toPpc y) := by
+  have hstep : Ppc.run img 1 (toPpc (setCtx s slotPC pc)) = Ppc.execCore w (toPpc y) := by
     simp only [Ppc.run]; rw [ey, step_eq img _ w (by simpa using hw) (by simpa using hst)]
+    exact exec_core w _ (by rw [fpOn_setPC]; exact hfp)
   rw [hstep]
   cases hg : t.guard with
   | some c =>
@@ -181,13 +55,14 @@ theorem blockItems_cons (pc : W) (t : Tr) (ts : List Tr) (h : ts ≠ []) :
 theorem stub_data (pc : W) (t : Tr) : (itemInstrs (guardItems pc t)).all isData = true := by
   unfold guardItems; split <;> simp [itemInstrs, stub, movi, isData]
 
-/-- A guest instruction that is not the last of its block. -/
-theorem cont_ok (img : Image) (pc w : W) (t : Tr) (ht : TrOk w t) (hw : img.fetch pc = some w)
+/-- A guest instruction that is not the last of its block, after the MSR[FP] check. -/
+theorem cont0_ok (img : Image) (pc w : W) (t : Tr) (ht : TrOk w t) (hw : img.fetch pc = some w)
     (hct : chainableTr t = true) (rest : List Item) (s : State) (hst : (toPpc s).status = 0)
-    (hd : (itemInstrs (trItems pc t false ++ rest)).all isData = true)
+    (hfp : Ppc.usesFp w = true → (toPpc s).fpOn = true)
+    (hd : (itemInstrs (trItems0 pc t false ++ rest)).all isData = true)
     (ih : ∀ z : State, (toPpc z).status = 0 → (itemInstrs rest).all isData = true →
       ∃ k, toPpc (outSt (execItems rest z)) = Ppc.run img k (toPpc (setCtx z slotPC (pc + 4)))) :
-    ∃ k, toPpc (outSt (execItems (trItems pc t false ++ rest) s)) =
+    ∃ k, toPpc (outSt (execItems (trItems0 pc t false ++ rest) s)) =
       Ppc.run img k (toPpc (setCtx s slotPC pc)) := by
   simp only [chainableTr, Bool.and_eq_true] at hct
   obtain ⟨hsplit, hpf⟩ := chainable_split t.body hct.1
@@ -203,8 +78,9 @@ theorem cont_ok (img : Image) (pc w : W) (t : Tr) (ht : TrOk w t) (hw : img.fetc
   generalize hz : execAll t.pre s = z
   have hcomm : execAll t.pre (setCtx s slotPC pc) = setCtx z slotPC pc := by
     rw [← hz]; exact execAll_setCtx_comm _ _ _ hd1 hpre1 s
-  have hstep : Ppc.step img (toPpc (setCtx s slotPC pc)) = Ppc.exec w (toPpc (setCtx s slotPC pc)) :=
-    step_eq img _ w (by simpa using hw) (by simpa using hst)
+  have hstep : Ppc.step img (toPpc (setCtx s slotPC pc)) = Ppc.execCore w (toPpc (setCtx s slotPC pc)) :=
+    (step_eq img _ w (by simpa using hw) (by simpa using hst)).trans
+      (exec_core w _ (by rw [fpOn_setPC]; exact hfp))
   have cont : (∀ c, t.guard = some c → c.holds z = false) →
       ∃ k, toPpc (outSt (execItems (List.map Item.op (preOf t.body) ++ rest) z)) =
         Ppc.run img k (toPpc (setCtx s slotPC pc)) := by
@@ -238,6 +114,81 @@ theorem cont_ok (img : Image) (pc w : W) (t : Tr) (ht : TrOk w t) (hw : img.fetc
     · simp only [hc, Bool.false_eq_true, if_false]
       exact cont (fun c' hc' => by rw [hg] at hc'; cases hc'; simpa using hc)
 
+/-! ## The MSR[FP] check -/
+
+theorem fpCheck_view (s : State) : toPpc (execAll fpCheck s) = toPpc s := by
+  simp [fpCheck]
+
+theorem fpCheck_eq (s : State) : Cond.eq.holds (execAll fpCheck s) = !(toPpc s).fpOn := by
+  have h := Lemmas.and_bit_eq_zero (s.ctx slotMSR) 13 (by omega)
+  show Cond.eq.holds (execAll fpCheck s) = !(s.ctx 39).getLsbD 13
+  simp [fpCheck] at h ⊢
+  exact h
+
+theorem fpCheck_data : fpCheck.all isData = true := by decide
+
+theorem fpCheck_pcFree : fpCheck.all (fun i => !writesSlot slotPC i && !readsSlot slotPC i) = true := by decide
+
+theorem fpCheck_setPC (s : State) (pc : W) :
+    toPpc (setCtx (execAll fpCheck s) slotPC pc) = toPpc (setCtx s slotPC pc) := by
+  rw [← execAll_setCtx_comm _ _ _ fpCheck_data fpCheck_pcFree, fpCheck_view]
+
+theorem fpItems_data (pc : W) (t : Tr) : (itemInstrs (fpItems pc t)).all isData = true := by
+  unfold fpItems; split <;> simp [itemInstrs, stub, movi, isData, fpCheck]
+
+/-- Items that start with the MSR[FP] check of a floating-point instruction. If the
+check stops, the guest instruction is `external`; otherwise the rest runs with
+MSR[FP] known. -/
+theorem fp_stage (img : Image) (pc w : W) (t : Tr) (hf : t.fp = Ppc.usesFp w) (hw : img.fetch pc = some w)
+    (r : List Item) (s : State) (hst : (toPpc s).status = 0)
+    (ih : ∀ z : State, (toPpc z).status = 0 → (Ppc.usesFp w = true → (toPpc z).fpOn = true) →
+      ∃ k, toPpc (outSt (execItems r z)) = Ppc.run img k (toPpc (setCtx z slotPC pc))) :
+    ∃ k, toPpc (outSt (execItems (fpItems pc t ++ r) s)) = Ppc.run img k (toPpc (setCtx s slotPC pc)) := by
+  unfold fpItems
+  by_cases hu : Ppc.usesFp w = true
+  · rw [hf, if_pos hu, List.append_assoc, execItems_append, execItems_ops]
+    simp only [List.cons_append, List.nil_append, execItems]
+    by_cases hc : Cond.eq.holds (execAll fpCheck s) = true
+    · rw [if_pos hc]
+      refine ⟨1, ?_⟩
+      rw [fpCheck_eq] at hc
+      simp only [outSt, Sum.elim_inr, id, stub_toPpc, fpCheck_view, Ppc.run]
+      rw [step_eq img _ w (by simpa using hw) (by simpa using hst)]
+      unfold Ppc.exec
+      rw [fpOn_setPC]
+      simp only [hu, hc, Bool.and_self, if_true]
+      simp [Ppc.State.external]
+    · rw [if_neg hc]
+      rw [fpCheck_eq] at hc
+      obtain ⟨k, hk⟩ := ih (execAll fpCheck s) (by rw [fpCheck_view]; exact hst)
+        (fun _ => by rw [fpCheck_view]; simpa using hc)
+      exact ⟨k, by rw [hk, fpCheck_setPC]⟩
+  · rw [hf, if_neg hu, List.nil_append]
+    exact ih s hst (fun h => absurd h hu)
+
+/-- The last instruction of a block. -/
+theorem last_ok (img : Image) (pc w : W) (t : Tr) (ht : TrOk w t) (hf : t.fp = Ppc.usesFp w)
+    (hw : img.fetch pc = some w) (s : State) (hst : (toPpc s).status = 0) :
+    ∃ k, toPpc (outSt (execItems (trItems pc t true) s)) = Ppc.run img k (toPpc (setCtx s slotPC pc)) := by
+  unfold trItems
+  exact fp_stage img pc w t hf hw _ s hst (fun z hz hfp => ⟨1, last0_ok img pc w t ht hw z hz hfp⟩)
+
+/-- A guest instruction that is not the last of its block. -/
+theorem cont_ok (img : Image) (pc w : W) (t : Tr) (ht : TrOk w t) (hf : t.fp = Ppc.usesFp w)
+    (hw : img.fetch pc = some w)
+    (hct : chainableTr t = true) (rest : List Item) (s : State) (hst : (toPpc s).status = 0)
+    (hd : (itemInstrs (trItems pc t false ++ rest)).all isData = true)
+    (ih : ∀ z : State, (toPpc z).status = 0 → (itemInstrs rest).all isData = true →
+      ∃ k, toPpc (outSt (execItems rest z)) = Ppc.run img k (toPpc (setCtx z slotPC (pc + 4)))) :
+    ∃ k, toPpc (outSt (execItems (trItems pc t false ++ rest) s)) =
+      Ppc.run img k (toPpc (setCtx s slotPC pc)) := by
+  unfold trItems at hd ⊢
+  rw [List.append_assoc] at hd ⊢
+  have hd0 : (itemInstrs (trItems0 pc t false ++ rest)).all isData = true := by
+    rw [itemInstrs_append, List.all_append, Bool.and_eq_true] at hd; exact hd.2
+  exact fp_stage img pc w t hf hw _ s hst
+    (fun z hz hfp => cont0_ok img pc w t ht hw hct rest z hz hfp hd0 ih)
+
 theorem gather_ok (img : Image) (stop : W → Bool) (n : Nat) : ∀ (pc : W) (ts : List Tr) (s : State),
     gather img stop n pc = some ts → (itemInstrs (blockItems pc ts)).all isData = true → (toPpc s).status = 0 →
     ∃ k, toPpc (outSt (execItems (blockItems pc ts) s)) = Ppc.run img k (toPpc (setCtx s slotPC pc)) := by
@@ -252,11 +203,11 @@ theorem gather_ok (img : Image) (stop : W → Bool) (n : Nat) : ∀ (pc : W) (ts
       cases ht : translate w with
       | none => simp [hw, ht] at h
       | some t =>
-        have hok := translate_ok w t ht
+        obtain ⟨hok, hf⟩ := translate_ok w t ht
         simp only [hw, ht] at h
         have single : ts = [t] → ∃ k, toPpc (outSt (execItems (blockItems pc ts) s)) =
             Ppc.run img k (toPpc (setCtx s slotPC pc)) := by
-          intro e; subst e; exact ⟨1, last_ok img pc w t hok hw s hst⟩
+          intro e; subst e; exact last_ok img pc w t hok hf hw s hst
         by_cases hc : (chainableTr t && !stop (pc + 4)) = true
         · rw [if_pos hc] at h
           cases hg : gather img stop n (pc + 4) with
@@ -266,7 +217,7 @@ theorem gather_ok (img : Image) (stop : W → Bool) (n : Nat) : ∀ (pc : W) (ts
             subst h
             rw [blockItems_cons _ _ _ (gather_ne_nil _ _ _ _ _ hg)] at hd ⊢
             simp only [Bool.and_eq_true] at hc
-            exact cont_ok img pc w t hok hw hc.1 _ s hst hd (fun z hz hdz => ih (pc + 4) ts' z hg hdz hz)
+            exact cont_ok img pc w t hok hf hw hc.1 _ s hst hd (fun z hz hdz => ih (pc + 4) ts' z hg hdz hz)
         · rw [if_neg hc] at h
           simp only [Option.some.injEq] at h
           exact single h.symm

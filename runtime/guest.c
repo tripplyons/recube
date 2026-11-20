@@ -6,7 +6,7 @@
 #include <string.h>
 #include <sys/mman.h>
 
-uint32_t guest_ctx[SLOTS];
+_Alignas(16) uint32_t guest_ctx[SLOTS];
 uint8_t *guest_mem;
 
 /* The recompiled program (Spec.Render): each block's guest entry address and code. */
@@ -30,24 +30,16 @@ static void map_memory(void) {
 }
 
 /* Same section rules as Spec.Dol.parse. Text and data both go into guest memory. */
-static void load_dol(const char *path) {
-    FILE *f = fopen(path, "rb");
-    if (!f) { perror(path); exit(2); }
-    fseek(f, 0, SEEK_END);
-    long n = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    uint8_t *d = malloc((size_t)n);
-    if (n < 0x100 || fread(d, 1, (size_t)n, f) != (size_t)n) { fprintf(stderr, "bad dol\n"); exit(2); }
-    fclose(f);
+static void load_dol(const uint8_t *d, size_t n) {
+    if (n < 0x100) { fprintf(stderr, "bad dol\n"); exit(2); }
     for (int i = 0; i < 18; i++) {
         uint32_t off = be32(d + 4 * i), addr = be32(d + 0x48 + 4 * i), size = be32(d + 0x90 + 4 * i);
         if (size == 0) continue;
-        if ((uint64_t)off + size > (uint64_t)n) { fprintf(stderr, "bad dol section\n"); exit(2); }
+        if ((uint64_t)off + size > n) { fprintf(stderr, "bad dol section\n"); exit(2); }
         for (uint32_t k = 0; k < size; k++) guest_mem[(uint32_t)(addr + k)] = d[off + k];
     }
     memset(guest_ctx, 0, sizeof guest_ctx);
     guest_ctx[PC] = be32(d + 0xE0);
-    free(d);
 }
 
 /* The state the IPL leaves for a game: the boot block in low memory, MSR with FP and
@@ -66,8 +58,8 @@ static void boot_state(void) {
 
 /* ---------------------------------------------------------------- block lookup */
 
-/* One entry for each word of main RAM, so the usual lookup is one load. */
-#define RAM_WORDS (RAM_SIZE / 4)
+/* One entry for each word of directly addressed memory, so the usual lookup is one load. */
+#define RAM_WORDS (MODEL_SIZE / 4)
 static void **lookup_table;
 
 static void index_blocks(void) {
@@ -79,24 +71,42 @@ static void index_blocks(void) {
     }
 }
 
+static void *find_block(uint32_t pc) {
+    uint32_t i = (pc - RAM_BASE) / 4;
+    if (!(pc & 3) && i < RAM_WORDS) return lookup_table[i];
+    for (uint64_t k = 0; k < block_count; k++)
+        if (block_table[k].pc == pc) return block_table[k].code;
+    return 0;
+}
+
+int pc_has_block(uint32_t pc) { return find_block(pc) != 0; }
+
 /* Called by the dispatcher. */
 void *lookup_block(uint32_t pc) {
-    uint32_t i = (pc - RAM_BASE) / 4;
-    void *code = 0;
-    if (!(pc & 3) && i < RAM_WORDS) code = lookup_table[i];
-    else
-        for (uint64_t k = 0; k < block_count; k++)
-            if (block_table[k].pc == pc) { code = block_table[k].code; break; }
+    void *code = find_block(pc);
     return code ? code : no_block(pc);
 }
 
 /* ---------------------------------------------------------------- front-end helpers */
 
-void guest_init(const char *dol_path) {
+void guest_init_image(const uint8_t *dol, size_t size) {
     map_memory();
     index_blocks();
-    load_dol(dol_path);
+    load_dol(dol, size);
     boot_state();
+}
+
+void guest_init(const char *dol_path) {
+    FILE *f = fopen(dol_path, "rb");
+    if (!f) { perror(dol_path); exit(2); }
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t *d = malloc(n > 0 ? (size_t)n : 1);
+    if (n < 0 || fread(d, 1, (size_t)n, f) != (size_t)n) { fprintf(stderr, "bad dol\n"); exit(2); }
+    fclose(f);
+    guest_init_image(d, (size_t)n);
+    free(d);
 }
 
 void print_state(void) {

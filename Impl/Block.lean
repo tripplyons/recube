@@ -77,12 +77,22 @@ def compile : Nat → List Item → List Instr
 def stub (pc : W) : List Instr :=
   movi x3 pc ++ [Instr.strC (.reg x3) slotPC, .movz x3 3 false, .strC (.reg x3) slotStatus]
 
-/-- Items for the instruction at `pc`. The last instruction of a block first stores
-its PC and keeps its full body; the others drop their PC update. -/
-def trItems (pc : W) (t : Tr) (last : Bool) : List Item :=
+/-- Flags for MSR[FP]: `eq` holds when it is clear. Clobbers x3, x4. -/
+def fpCheck : List Instr :=
+  [.ldrC x3 slotMSR] ++ movi x4 ((1 : W) <<< 13) ++ [.log .ands .zr (.reg x3) (.reg x4) .lsl 0]
+
+/-- The MSR[FP] check of a floating-point instruction at `pc`. -/
+def fpItems (pc : W) (t : Tr) : List Item :=
+  if t.fp then fpCheck.map .op ++ [.exitIf .eq (stub pc)] else []
+
+/-- Items for the instruction at `pc`, after the MSR[FP] check. The last instruction of
+a block first stores its PC and keeps its full body; the others drop their PC update. -/
+def trItems0 (pc : W) (t : Tr) (last : Bool) : List Item :=
   ((if last then movi x3 pc ++ [Instr.strC (.reg x3) slotPC] else []) ++ t.pre).map .op ++
   (match t.guard with | some c => [.exitIf c (stub pc)] | none => []) ++
   (if last then t.body else preOf t.body).map .op
+
+def trItems (pc : W) (t : Tr) (last : Bool) : List Item := fpItems pc t ++ trItems0 pc t last
 
 def blockItems : W → List Tr → List Item
   | _, [] => []

@@ -66,10 +66,14 @@ def memOp (w : W) : Option Tr :=
   | 55 => fpMemOp (eaD w true) w 3 true
   | _ => none
 
-/-- Code for one instruction word. -/
-def translate (w : W) : Option Tr :=
+/-- Code for one instruction word, without the MSR[FP] check. -/
+def translateCore (w : W) : Option Tr :=
   match memOp w with
   | some t => some t
   | none => (plainOp w).map fun body => { body }
+
+/-- Code for one instruction word. -/
+def translate (w : W) : Option Tr :=
+  (translateCore w).map fun t => { t with fp := Ppc.usesFp w }
 
 end Impl

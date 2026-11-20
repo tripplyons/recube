@@ -55,7 +55,7 @@ theorem stmw_ok (w : W) (hop : fld w 0 5 = 47) :
     TrOk w (memTr (eaD w false) (multiple stmwStep w ++ advance)) := by
   apply memTr_ok w _ _ (eaD_view w)
   · intro s hr; rw [eaD_x1] at hr
-    simp only [Ppc.exec, hop]; by_cases h0 : fld w 11 15 = 0 <;> simp_all [rA]
+    simp only [Ppc.execCore, hop]; by_cases h0 : fld w 11 15 = 0 <;> simp_all [rA]
   · intro s hr; rw [eaD_x1] at hr
     rw [execAll_append]
     generalize hs1 : execAll ramCheck (execAll (eaD w false) s) = s1
@@ -68,14 +68,14 @@ theorem stmw_ok (w : W) (hop : fld w 0 5 = 47) :
     have hX : toPpc X = { toPpc s with mem := X.mem } := by
       rw [← v1, ← toPpc_mem]; exact toPpc_ext c1 rfl
     simp only [mem_toPpc, v1, a1] at c3
-    simp only [Ppc.exec, hop]
+    simp only [Ppc.execCore, hop]
     by_cases h0 : fld w 11 15 = 0 <;> simp_all [advance, rA, rD, Ppc.State.next]
 
 theorem lmw_ok (w : W) (hop : fld w 0 5 = 46) :
     TrOk w (memTr (eaD w false) (multiple lmwStep w ++ advance)) := by
   apply memTr_ok w _ _ (eaD_view w)
   · intro s hr; rw [eaD_x1] at hr
-    simp only [Ppc.exec, hop]; by_cases h0 : fld w 11 15 = 0 <;> simp_all [rA]
+    simp only [Ppc.execCore, hop]; by_cases h0 : fld w 11 15 = 0 <;> simp_all [rA]
   · intro s hr; rw [eaD_x1] at hr
     rw [execAll_append]
     generalize hs1 : execAll ramCheck (execAll (eaD w false) s) = s1
@@ -86,7 +86,7 @@ theorem lmw_ok (w : W) (hop : fld w 0 5 = 46) :
     unfold multiple
     generalize execAll ((List.range (32 - fld w 6 10)).flatMap (lmwStep (fld w 6 10))) s1 = X at c1 c3
     simp only [mem_toPpc, v1, a1] at c1
-    simp only [Ppc.exec, hop]
+    simp only [Ppc.execCore, hop]
     by_cases h0 : fld w 11 15 = 0 <;> simp_all [advance, rA, rD, Ppc.State.next]
 
 /-! `dcbz`. -/
@@ -146,7 +146,7 @@ theorem dcbz_ok (w : W) (hop : fld w 0 5 = 31) (hx : fld w 21 30 = 1014) :
     TrOk w (memTr (eaLine w) (zeroLine ++ advance)) := by
   apply memTr_ok w _ _ (eaLine_view w)
   · intro s hr; rw [eaLine_x1] at hr
-    simp only [Ppc.exec, hop, fld_22_30, fld_21_21, hx]
+    simp only [Ppc.execCore, hop, fld_22_30, fld_21_21, hx]
     by_cases h0 : fld w 11 15 = 0 <;> simp_all [rA, rB, Ppc.arith, Ppc.logical, Ppc.State.external]
   · intro s hr; rw [eaLine_x1] at hr
     rw [execAll_append]
@@ -161,7 +161,7 @@ theorem dcbz_ok (w : W) (hop : fld w 0 5 = 31) (hx : fld w 21 30 = 1014) :
       rw [← v1, ← toPpc_mem]; exact toPpc_ext c1 rfl
     rw [zero_fold _ _ _ (by omega)] at c3
     simp only [mem_toPpc, v1, a1] at c3
-    simp only [Ppc.exec, hop, fld_22_30, fld_21_21, hx]
+    simp only [Ppc.execCore, hop, fld_22_30, fld_21_21, hx]
     by_cases h0 : fld w 11 15 = 0 <;> simp_all [advance, rA, rB, rD, Ppc.State.next, Ppc.arith, Ppc.logical]
 
 
@@ -172,7 +172,7 @@ theorem memOp31L_ok (w : W) (hop : fld w 0 5 = 31) (t : Tr) (h : memOp w = some 
   split at h <;> rename_i hx <;> (try simp at h) <;> (try (simp [hx] at hc; done)) <;>
   simp only [loadOp, storeOp, loadVal, storeVal, bind, Option.bind, pure, Option.some.injEq] at h <;> subst h <;>
   apply memTr_ok <;> intro s <;>
-  (try intro hr) <;> (try simp only [Ppc.exec, hop, fld_22_30, fld_21_21, hx]) <;>
+  (try intro hr) <;> (try simp only [Ppc.execCore, hop, fld_22_30, fld_21_21, hx]) <;>
   by_cases h0 : fld w 11 15 = 0 <;>
   simp_all [Ppc.arith, Ppc.logical, eaX, ldA0, ldg, stg, rA, rB, rD, ramCheck, lsl0, advance, Ppc.State.next,
     Ppc.State.external, lhz_eq', lha_eq', lhbrx_eq, lwbrx_eq, sth_bytes, sthbrx_eq, stwbrx_eq, bswap32_bswap32]
@@ -184,7 +184,7 @@ theorem memOp31S_ok (w : W) (hop : fld w 0 5 = 31) (t : Tr) (h : memOp w = some 
   split at h <;> rename_i hx <;> (try simp at h) <;> (try (simp [hx] at hc; done)) <;>
   simp only [loadOp, storeOp, loadVal, storeVal, bind, Option.bind, pure, Option.some.injEq] at h <;> subst h <;>
   apply memTr_ok <;> intro s <;>
-  (try intro hr) <;> (try simp only [Ppc.exec, hop, fld_22_30, fld_21_21, hx]) <;>
+  (try intro hr) <;> (try simp only [Ppc.execCore, hop, fld_22_30, fld_21_21, hx]) <;>
   by_cases h0 : fld w 11 15 = 0 <;>
   simp_all [Ppc.arith, Ppc.logical, eaX, ldA0, ldg, stg, rA, rB, rD, ramCheck, lsl0, advance, Ppc.State.next,
     Ppc.State.external, lhz_eq', lha_eq', lhbrx_eq, lwbrx_eq, sth_bytes, sthbrx_eq, stwbrx_eq, bswap32_bswap32]
@@ -194,7 +194,7 @@ theorem memOp31F_ok (w : W) (hop : fld w 0 5 = 31) (t : Tr) (h : memOp w = some 
     (hc : fld w 21 30 ∈ [535, 567, 599, 631, 663, 695, 727, 759, 983]) : TrOk w t := by
   simp only [memOp, hop] at h
   split at h <;> rename_i hx <;> (try simp at h) <;> (try (simp [hx] at hc; done)) <;>
-  apply fpMemX_ok w _ _ t h <;> intro s <;> simp only [Ppc.exec, hop, fld_22_30, fld_21_21, hx] <;>
+  apply fpMemX_ok w _ _ t h <;> intro s <;> simp only [Ppc.execCore, hop, fld_22_30, fld_21_21, hx] <;>
   by_cases h0 : fld w 11 15 = 0 <;> simp [h0, rA, rB, rD, Ppc.arith, Ppc.logical]
 
 theorem memOp31_ok (w : W) (hop : fld w 0 5 = 31) (t : Tr) (h : memOp w = some t) : TrOk w t := by

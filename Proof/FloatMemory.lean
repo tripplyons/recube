@@ -128,7 +128,7 @@ theorem fpBody_ok (w : W) (kind : Nat) (upd : Bool) (body : List Instr)
 theorem fpMem_ok (w : W) (ea : List Instr) (kind : Nat) (upd : Bool) (t : Tr)
     (h : fpMemOp ea w kind upd = some t)
     (hv : ∀ s, toPpc (execAll ea s) = toPpc s)
-    (he : ∀ s, Ppc.exec w (toPpc s) = Ppc.fpMem (toPpc s) kind upd (rD w) (rA w) ((execAll ea s).r (.reg x1))) :
+    (he : ∀ s, Ppc.execCore w (toPpc s) = Ppc.fpMem (toPpc s) kind upd (rD w) (rA w) ((execAll ea s).r (.reg x1))) :
     TrOk w t := by
   unfold fpMemOp at h
   cases hb : fpBody w kind upd with
@@ -142,7 +142,7 @@ theorem fpMem_ok (w : W) (ea : List Instr) (kind : Nat) (upd : Bool) (t : Tr)
 
 theorem fpMemD_ok (w : W) (kind : Nat) (upd : Bool) (t : Tr)
     (h : fpMemOp (eaD w upd) w kind upd = some t)
-    (he : ∀ s, Ppc.exec w s = Ppc.fpMem s kind upd (rD w) (rA w)
+    (he : ∀ s, Ppc.execCore w s = Ppc.fpMem s kind upd (rD w) (rA w)
       ((if upd || fld w 11 15 ≠ 0 then s.gpr (rA w) else 0) + Ppc.simm w)) : TrOk w t := by
   apply fpMem_ok w _ kind upd t h
   · intro s; cases upd <;> by_cases h0 : fld w 11 15 = 0 <;> simp [eaD, ldA0, ldg, rA, h0]
@@ -150,7 +150,7 @@ theorem fpMemD_ok (w : W) (kind : Nat) (upd : Bool) (t : Tr)
 
 theorem fpMemX_ok (w : W) (kind : Nat) (upd : Bool) (t : Tr)
     (h : fpMemOp (eaX w upd) w kind upd = some t)
-    (he : ∀ s, Ppc.exec w s = Ppc.fpMem s kind upd (rD w) (rA w)
+    (he : ∀ s, Ppc.execCore w s = Ppc.fpMem s kind upd (rD w) (rA w)
       ((if upd || fld w 11 15 ≠ 0 then s.gpr (rA w) else 0) + s.gpr (rB w))) : TrOk w t := by
   apply fpMem_ok w _ kind upd t h
   · intro s; cases upd <;> by_cases h0 : fld w 11 15 = 0 <;> simp [eaX, ldA0, ldg, rA, rB, h0]

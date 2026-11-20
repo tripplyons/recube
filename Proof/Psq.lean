@@ -12,10 +12,10 @@ theorem psqGuard_frame (t : State) :
   refine ⟨?_, ?_, ?_, ?_⟩ <;> simp [psqGuard, lsl0]
 
 theorem psq_exec (w : W) (t : Ppc.State) (hop : fld w 0 5 = 56 ∨ fld w 0 5 = 57 ∨ fld w 0 5 = 60 ∨ fld w 0 5 = 61) :
-    Ppc.exec w t = if fld w 0 5 ≤ 57 then
+    Ppc.execCore w t = if fld w 0 5 ≤ 57 then
         Ppc.psqLoad t (rD w) (rA w) (fld w 0 5 % 2 = 1) (psqEa w t) (fld w 16 16 = 1) (fld w 17 19)
       else Ppc.psqStore t (rD w) (rA w) (fld w 0 5 % 2 = 1) (psqEa w t) (fld w 16 16 = 1) (fld w 17 19) := by
-  rcases hop with h | h | h | h <;> simp [Ppc.exec, h, psqEa, rD, rA]
+  rcases hop with h | h | h | h <;> simp [Ppc.execCore, h, psqEa, rD, rA]
 
 theorem psq_ok (w : W) (hop : fld w 0 5 = 56 ∨ fld w 0 5 = 57 ∨ fld w 0 5 = 60 ∨ fld w 0 5 = 61) :
     TrOk w (psqOp w) := by

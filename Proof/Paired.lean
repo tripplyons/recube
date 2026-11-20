@@ -79,11 +79,11 @@ macro "slot" hx:ident p:ident : tactic => `(tactic| first
   | (simp only [Option.some.injEq] at $hx:ident; subst $hx:ident; have $p := slotR_ok _ _))
 
 theorem paired_ok (w : W) (s : State) (hop : fld w 0 5 = 4) (c : List Instr) (h : Impl.paired w = some c) :
-    toPpc (execAll c s) = Ppc.exec w (toPpc s) := by
+    toPpc (execAll c s) = Ppc.execCore w (toPpc s) := by
   unfold Impl.paired at h
   have h31 : ¬ fld w 31 31 = 1 := by intro h1; simp [h1] at h
   simp only [h31, if_false] at h
-  simp only [Ppc.exec, hop, Ppc.paired, h31, if_false]
+  simp only [Ppc.execCore, hop, Ppc.paired, h31, if_false]
   generalize hk : fld w 26 30 = k at h ⊢
   split at h <;> rename_i hm
   all_goals first

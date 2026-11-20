@@ -26,11 +26,14 @@ def write64 (m : Mem) (a : W) (v : BitVec 64) : Mem :=
   write32 (write32 m a (v.extractLsb' 32 32)) (a + 4) (v.extractLsb' 0 32)
 end Mem
 
-/-- Main RAM: 24 MiB at the cached address 0x80000000. A guest access whose first byte
-lies elsewhere (the uncached mirror, the locked cache, hardware registers) is not a
-memory operation in this model: the guest stops and asks its environment to perform
-it. Bytes after the first are read from the flat memory even when they cross the end. -/
-def isRam (a : W) : Bool := (a ^^^ 0x80000000).toNat < 0x01800000
+/-- Directly addressed memory: 64 MiB at the cached address 0x80000000. The first
+24 MiB are the console's main RAM. The runtime uses the rest for modules that it links
+ahead of time at fixed addresses, so that their code is part of the image. A guest
+access whose first byte lies elsewhere (the uncached mirror, the locked cache, hardware
+registers) is not a memory operation in this model: the guest stops and asks its
+environment to perform it. Bytes after the first are read from the flat memory even
+when they cross the end. -/
+def isRam (a : W) : Bool := (a ^^^ 0x80000000).toNat < 0x04000000
 
 /-- Reverse the byte order of a word. -/
 def bswap32 (v : W) : W :=

@@ -4,8 +4,8 @@ import Spec.Ppc.Float
 namespace Spec.Ppc
 open Spec.Fp (D)
 
-/-- Execute the instruction word `w` at `s.pc`. -/
-def exec (w : W) (s : State) : State :=
+/-- Execute the instruction word `w` at `s.pc`, without the MSR[FP] check. -/
+def execCore (w : W) (s : State) : State :=
   let op := fld w 0 5
   let d := reg (fld w 6 10)
   let a := reg (fld w 11 15)
@@ -226,6 +226,24 @@ def exec (w : W) (s : State) : State :=
   | 59 => fp59 w s
   | 63 => fp63 w s
   | _ => s.fault
+
+/-- Instructions that use the floating-point registers or the FPSCR: opcodes 4, 59 and
+63, and the floating-point and quantized loads and stores. -/
+def usesFp (w : W) : Bool :=
+  let op := fld w 0 5
+  let xo := fld w 21 30
+  op = 4 || op = 59 || op = 63 || (48 ≤ op && op ≤ 57) || op = 60 || op = 61 ||
+  (op = 31 && (xo = 535 || xo = 567 || xo = 599 || xo = 631 || xo = 663 || xo = 695 ||
+    xo = 727 || xo = 759 || xo = 983))
+
+/-- MSR[FP]: floating point available. -/
+def State.fpOn (s : State) : Bool := s.msr.getLsbD 13
+
+/-- Execute the instruction word `w` at `s.pc`. A floating-point instruction with
+MSR[FP] clear stops for the environment, which raises the floating-point unavailable
+exception. -/
+def exec (w : W) (s : State) : State :=
+  if usesFp w && !s.fpOn then s.external else execCore w s
 
 /-- One machine step. Instructions come from the image, not from guest memory. -/
 def step (img : Image) (s : State) : State :=

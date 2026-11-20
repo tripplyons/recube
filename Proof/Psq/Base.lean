@@ -153,16 +153,16 @@ theorem psqAddr_regs (w : W) (load : Bool) (s : State) :
     simp only [psqTy, Bool.false_eq_true, if_false, if_true] at ht' <;>
     simp [psqAddr, eaQ, ldA0, ldg, lsl0, hu, h0, hg, psqEa, rA, ht', hb]
 
-theorem or_hi (z : W) : (z ||| 2147483648#32).ult 25165824#32 = false := by
+theorem or_hi (z : W) : (z ||| 2147483648#32).ult 67108864#32 = false := by
   have : 2^31 ≤ (z ||| 2147483648#32).toNat := by rw [BitVec.toNat_or]; exact Nat.right_le_or
   unfold BitVec.ult; rw [decide_eq_false_iff_not]
-  have : (25165824#32).toNat = 25165824 := rfl
+  have : (67108864#32).toNat = 67108864 := rfl
   omega
 
 theorem psqGuard_hs (t : State) (h8 : t.r (.reg x8) = 0 ∨ t.r (.reg x8) = 0x80000000) :
     Cond.hs.holds (execAll psqGuard t) = (!isRam (t.r (.reg x1)) || decide (t.r (.reg x8) ≠ 0)) := by
-  have hc0 := sub_c (t.r (.reg x1) ^^^ 2147483648#32) 0x01800000#32
-  have hc1 := sub_c ((t.r (.reg x1) ^^^ 2147483648#32) ||| 2147483648#32) 0x01800000#32
+  have hc0 := sub_c (t.r (.reg x1) ^^^ 2147483648#32) 0x04000000#32
+  have hc1 := sub_c ((t.r (.reg x1) ^^^ 2147483648#32) ||| 2147483648#32) 0x04000000#32
   rw [or_hi] at hc1
   simp at hc0 hc1
   rcases h8 with h | h <;> simp [psqGuard, isRam, lsl0, h, hc0, hc1, BitVec.ult]

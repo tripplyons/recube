@@ -7,15 +7,17 @@ open Spec Arm
 
 /-- Code for one guest instruction. `pre` changes only registers and flags. When
 `guard` is `some c` and `c` holds after `pre`, the guest needs its environment and the
-block stops; otherwise `body` runs. -/
+block stops; otherwise `body` runs. With `fp`, the block first stops for the environment
+when MSR[FP] is clear. -/
 structure Tr where
   pre : List Instr := []
   guard : Option Cond := none
   body : List Instr
+  fp : Bool := false
 
 /-- Flags for the address in x1: `hs` holds when it is not in main RAM. Clobbers x2, x5. -/
 def ramCheck : List Instr :=
-  movi x2 0x80000000 ++ [lsl0 .eor x2 x1 x2] ++ movi x5 0x01800000 ++
+  movi x2 0x80000000 ++ [lsl0 .eor x2 x1 x2] ++ movi x5 0x04000000 ++
   [.subReg true .zr (.reg x2) (.reg x5) .lsl 0]
 
 /-- A guest memory access with its effective address in x1. -/
