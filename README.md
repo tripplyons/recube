@@ -1,94 +1,93 @@
 # Recube
 
-Recube is a static recompiler for GameCube games. It translates the PowerPC (Gekko) code
-of a GameCube DOL file into AArch64 assembly ahead of time, and links it into a native
-macOS executable. The recompiler is written in Lean 4, and Lean checks a proof that the
-code it emits behaves as the guest program does.
+Recube is a static recompiler for GameCube games. It translates a game's PowerPC (Gekko)
+code into AArch64 assembly ahead of time and links it into a native macOS executable.
+The recompiler is written in Lean 4, and Lean checks a proof that the code it emits
+behaves as the guest code does.
 
-## What is proved
+<p align="center">
+  <img src="docs/window.png" width="640" alt="The Wind Waker running in a macOS window">
+</p>
 
-`Proof.recompile_correct : Spec.RecompCorrect Impl.recompile`
+<p align="center">
+  <img src="docs/title.jpg" width="24%" alt="Title screen">
+  <img src="docs/lookout.jpg" width="24%" alt="Opening scene on Outset Island">
+  <img src="docs/swim.jpg" width="24%" alt="Swimming at the dock">
+  <img src="docs/save.jpg" width="24%" alt="Saving from the pause menu">
+</p>
 
-For every DOL image, take any block of the recompiled program and start it at its guest
-entry address with a running guest. If the block returns, the guest state it leaves is
-a state that the PowerPC model reaches from the start state in some number of steps.
-`Spec.lean` gives the exact statement.
+The pictures show The Legend of Zelda: The Wind Waker, the one game tested so far. The
+first is the game's window on an Apple M3 Max. The others are frames that the host
+wrote with `--dump`.
 
-The proof uses Lean's three standard axioms and nothing else. `Proof.lean` checks this
-on every build, so a `sorry`, a new axiom, or `native_decide` fails the build.
+## How it works
 
-## What is trusted
+Recube translates the game once, before it runs. No guest code is interpreted or
+translated while the game plays.
 
-The theorem says the recompiler agrees with the models. These parts are not proved:
+```mermaid
+flowchart LR
+    disc[("Disc image")] --> prelink["tools/prelink.py"]
+    prelink --> dol["game.dol<br>boot code, modules,<br>exception vectors"]
+    dol --> recube["recube<br>proved in Lean"]
+    recube --> asm["AArch64<br>assembly"]
+    asm --> clang["clang"]
+    runtime["runtime/<br>dispatcher and host"] --> clang
+    clang --> game["out/game"]
+```
 
-- The models: `Spec/Ppc` for the Gekko and `Spec/Arm` for the AArch64 subset. Their
-  module comments list what they leave out. The main gaps are exceptions and
-  interrupts, FPSCR rounding modes and flags, and code that changes after load, because
-  the model fetches instructions from the DOL and not from guest memory.
-- `Spec/Render.lean`, which prints the proved program as assembly, and the assembler
-  and linker that follow it.
-- The runtime in `runtime/`: the dispatcher, the DOL loader, and block lookup.
-- The game host, `runtime/host/`. It performs in C the single instructions that the
-  model hands to the guest's environment, and it stands in for the console's hardware.
-- `tools/prelink.py`, which links a game's relocatable modules into the DOL before
-  the recompiler reads it.
+1. `tools/prelink.py` reads the disc and makes one DOL file. It holds the boot code,
+   the game's relocatable modules linked at fixed addresses, and the exception vector
+   code that the OS copies to low memory.
+2. `recube` translates the code in that DOL, block by block, to AArch64 assembly.
+3. `clang` assembles the blocks and links them with the runtime.
 
-The theorem also does not say that a block returns.
+```mermaid
+flowchart LR
+    blocks["Recompiled blocks<br>all guest code"] <--> dispatch["Dispatcher"]
+    dispatch <--> host["Game host<br>emulated hardware"]
+    host --> video["Metal<br>video"]
+    host --> sound["Core Audio<br>sound"]
+    input["Keyboard or<br>controller"] --> host
+    files[("Disc image and<br>memory card")] <--> host
+```
 
-## Layout
+In the running game, a block jumps straight to the next block when the target is known,
+and returns to the dispatcher when it is not. A block also returns when it reaches an
+instruction that the processor model leaves to the environment, such as an access to a
+hardware register. The host performs that one instruction in C. The host also stands
+in for the console's hardware: the video, disc, serial, external, and audio interfaces,
+the DSP, and the graphics processor.
 
-| Path | Contents |
-| --- | --- |
-| `Spec.lean`, `Spec/` | The correctness statement and the two machine models. |
-| `Impl.lean`, `Impl/` | The recompiler. `Impl.lean` describes its structure. |
-| `Proof.lean`, `Proof/` | The proof. `Proof.lean` lists the modules in order. |
-| `Main.lean` | The `recube` command. |
-| `runtime/` | The dispatcher, the bare runner `bare.c`, and the game host in `host/`. |
-| `bench/` | Four guest benchmark programs and the script that runs them. |
-| `tools/` | Scripts that make DOL files from discs and ELF files, and a check of the assembly printer. |
+## Get started
 
-Where a `Proof` module covers one `Impl` module, the two have the same name.
-
-## Build
-
-The project needs an Apple silicon Mac with the Xcode command-line tools and
-[elan](https://github.com/leanprover/elan). `lean-toolchain` selects Lean 4.28.0.
+You need an Apple silicon Mac, the Xcode command-line tools,
+[elan](https://github.com/leanprover/elan), and a disc image in ISO (GCM) or CISO
+format. Run these commands from the repository root.
 
     lake build
-
-This builds the recompiler and checks the whole proof. It takes about one minute.
-
-## Recompile a program
-
-    .lake/build/bin/recube --bare program.dol out
-    out/game program.dol
-
-`recube` writes the assembly to `out/blocks_N.s` and the executable to `out/game`. Run it
-from the repository root, because it reads the runtime sources from `runtime/`. With
-`--bare`, the executable gives the guest no environment. It runs the DOL and prints the
-final guest state when the guest stops.
-
-## Recompile a game
-
     tools/prelink.py DISC out
     .lake/build/bin/recube out/game.dol out
     out/game DISC
 
-`DISC` is a disc image in ISO (GCM) or CISO format. `prelink.py` takes the boot DOL from
-the disc and adds two kinds of code that the recompiler must see ahead of time: the
-disc's relocatable modules (REL files), each linked at a fixed address, and the
-exception vector code that the OS copies to low memory. It finds the OS functions that
-link and unlink a module by the memory they write, so the disc needs no symbol map. If
-the disc has link maps, `out/symbols.txt` holds their symbols, and the host uses them
-in its reports.
+`lake build` builds the recompiler and checks the whole proof in about one minute. For
+The Wind Waker, `recube` takes about three minutes and writes 3 GB of assembly to
+`out`.
 
-Without `--bare`, the executable contains the game host and a copy of `out/game.dol`.
-All guest code runs as recompiled blocks. The host emulates the hardware: the video,
-disc, serial, external, and audio interfaces, the DSP, and the graphics processor, which
-it renders with Metal. After a change to the host, `runtime/link.sh out` links again
-without a new recompilation.
+The keyboard drives controller port 1. So does the first game controller that macOS
+reports.
 
-    out/game DISC [options]
+| Keys | Controller |
+| --- | --- |
+| Arrow keys, with shift to walk | Control stick |
+| I J K L | C stick |
+| X, Z, C, S | A, B, X, Y |
+| D, Q, W | Z, L, R |
+| Return | Start |
+| T F G H | Directional pad |
+
+<details>
+<summary>Options of <code>out/game</code></summary>
 
 | Option | Effect |
 | --- | --- |
@@ -104,60 +103,70 @@ without a new recompilation.
 
 `GC_LOG=cpu,mmio,pi,vi,di,si,exi,dsp,ai,gx,os` in the environment selects log
 categories. When the guest stops, the host prints the guest state and a call stack.
+After a change to the host, `runtime/link.sh out` links again without a new
+recompilation.
 
-The first game controller that macOS reports drives port 1. So does the keyboard:
+</details>
 
-| Keys | Controller |
-| --- | --- |
-| Arrow keys, with shift to walk | Control stick |
-| I J K L | C stick |
-| X, Z, C, S | A, B, X, Y |
-| D, Q, W | Z, L, R |
-| Return | Start |
-| T F G H | Directional pad |
+## What works
 
-### What works
+Scripted runs of The Wind Waker (USA) boot the game, format a memory card, start a new
+game, and play the opening on Outset Island with sound. They walk and swim around the
+island, save from the pause menu, and load that save after a restart. The game has
+also been played by hand in the window, and its sound plays correctly. Later parts of
+the game are not tested.
 
-The test game is The Legend of Zelda: The Wind Waker (USA). Scripted runs boot it,
-format a memory card, create a save file, start a new game, and play the opening on
-Outset Island with sound. They then walk and swim around the island, save from the
-pause menu, and load that save after a restart. On an Apple M3 Max the game
-runs at its full 30 frames per second in a window and uses about 65% of one core. With
-`--speed 3` the island runs at about 1.6 times real time, so the margin for heavier
-scenes is small. Later parts of the game are not tested.
+On an Apple M3 Max the game runs at its full 30 frames per second and uses about 65% of
+one core. With `--speed 3` the island runs at about 1.6 times real time, so the margin
+for heavier scenes is small.
 
-The host has no code for one game. Where games differ, it selects by what the game
-does and reports what it does not support:
+The host has no code for one game, but only one game has run on it. Expect these limits
+with another game:
 
-- Sound needs a high-level model of the program that the game loads into the DSP. The
-  host picks the model by a hash of the program (`runtime/host/dsp.c`). It has one
-  model, for the build of Nintendo's JAudio ("Zelda") program in The Wind Waker. A game
-  with another program gets a warning and no sound, and it can wait forever for the
-  DSP.
+- Sound needs a model of the program that the game loads into the DSP. The host has
+  one, for the build of Nintendo's JAudio program in The Wind Waker. Another program
+  gets a warning and no sound, and the game can wait forever for the DSP.
 - The recompiler sees only code that is on the disc as a DOL or a REL file. A game that
-  builds code at run time, or that loads code in another format, stops with "no
-  recompiled code at this pc".
-- The host prints a warning at a hardware register or a graphics command that it does
-  not handle, and it goes on.
-- Video timing follows the format that the game selects, NTSC or PAL. No PAL game has
-  run on the host yet.
+  builds code at run time stops with "no recompiled code at this pc".
+- The host warns at a hardware register or a graphics command that it does not handle,
+  and goes on.
+- No PAL game has run on the host.
 
-## Benchmarks
+## What is proved
 
-    bench/run.sh
+`Proof.recompile_correct : Spec.RecompCorrect Impl.recompile`
 
-The script recompiles each benchmark with `--bare`, runs it five times, and prints the
-guest result in r3, a hash of main RAM, and the fastest run time. Emitted code keeps
-guest registers in memory. A block jumps straight to the block of a direct branch
-target or of the next instruction, and returns to the dispatcher for other targets.
+For every DOL image, take any block of the recompiled program and start it at its guest
+entry address. If the block returns, the guest state it leaves is a state that the
+PowerPC model reaches from the start state in some number of steps. `Spec.lean` gives
+the exact statement. The theorem does not say that a block returns.
 
-`bench/build.sh` rebuilds the benchmark DOLs from `bench/src`. It needs Homebrew LLVM
-with lld for the PowerPC target.
+The proof uses Lean's three standard axioms and nothing else. `Proof.lean` checks this
+on every build, so a `sorry`, a new axiom, or `native_decide` fails the build.
 
-## Check the assembly printer
+The theorem says that the recompiler agrees with the models. These parts are trusted,
+not proved:
 
-    lake env lean --run tools/RenderCheck.lean | clang -c -x assembler -o /dev/null -
+- The models, `Spec/Ppc` for the Gekko and `Spec/Arm` for the AArch64 subset. They
+  leave out exceptions and interrupts, FPSCR rounding modes and flags, and code that
+  changes after load.
+- `Spec/Render.lean`, which prints the proved program as assembly, and the assembler
+  and linker that follow it.
+- Everything in `runtime/` and `tools/`: the dispatcher, the game host, and the
+  prelinker.
 
-This prints one block with the integer, memory, and branch instruction forms. The
-assembler rejects any form that `Spec.Render` does not print as valid assembly. The
-check does not cover the floating-point forms.
+## Repository
+
+| Path | Contents |
+| --- | --- |
+| `Spec.lean`, `Spec/` | The correctness statement and the two machine models. |
+| `Impl.lean`, `Impl/` | The recompiler. |
+| `Proof.lean`, `Proof/` | The proof. A `Proof` module that covers one `Impl` module has the same name. |
+| `Main.lean` | The `recube` command. |
+| `runtime/` | The dispatcher, the bare runner `bare.c`, and the game host in `host/`. |
+| `tools/` | The prelinker, scripts that make DOL files from discs and ELF files, and a check of the assembly printer. |
+| `bench/` | Four guest benchmark programs and the script that runs them. |
+
+`recube --bare program.dol out` recompiles a program without the game host. `out/game
+program.dol` then runs it and prints the final guest state. `bench/run.sh` runs the
+four benchmarks this way and prints each result and its fastest time.
