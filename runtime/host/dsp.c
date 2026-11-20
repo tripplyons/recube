@@ -52,6 +52,7 @@ static void mail_taken(void) {
  * hash in the table and answers the program's mailbox protocol itself. */
 static const struct { uint32_t hash; const struct dsp_program *program; } programs[] = {
     { 0x86840740, &dsp_zelda },          /* JAudio: The Wind Waker */
+    { 0x4E8A8B21, &dsp_ax },             /* AX: Super Smash Bros. Melee */
 };
 
 static void unknown_mail(uint32_t m) { (void)m; }
@@ -89,11 +90,16 @@ static void to_dsp(uint32_t m) {
     if (program) program->mail(m); else rom_mail(m);
 }
 
-static void reset(void) {
+/* Run the boot ROM again. It reports that it waits for a program. */
+void dsp_rom(void) {
     program = 0;
     rom_tag = 0;
-    q_count = 0;
     dsp_mail(0x8071FEED, false);
+}
+
+static void reset(void) {
+    q_count = 0;
+    dsp_rom();
 }
 
 /* ---------------------------------------------------------------- audio RAM */
@@ -121,7 +127,9 @@ static void aram_event(void) { csr = (csr & ~0x0200) | 0x0020; update_irq(); }
 
 /* One block of 16-bit stereo samples goes to the output. When it ends, the interrupt
  * asks for the next block. A block that follows another starts at the time the other
- * ended, not at the time the host noticed it: the stream keeps its rate. */
+ * ended, not at the time the host noticed it: the stream keeps its rate. After a stall
+ * of the host the blocks come faster until the stream has caught up, but a block lasts
+ * a quarter of its length at least, so that the guest can prepare the next one. */
 static uint64_t dma_end;
 
 static void dma_start(bool follows) {
@@ -133,7 +141,7 @@ static void dma_start(bool follows) {
     uint64_t now = cpu_ticks(), length = (uint64_t)(bytes / 4) * TICKS_PER_SEC / rate;
     /* After a long stall of the host, give up the old schedule. */
     dma_end = (follows && now - dma_end < TICKS_PER_SEC / 10 ? dma_end : now) + length;
-    ev_at(EV_DSP, dma_end);
+    ev_at(EV_DSP, dma_end > now + length / 4 ? dma_end : now + length / 4);
 }
 
 static void dma_event(void) {

@@ -141,6 +141,13 @@ def tr31 (w : W) : Option (List Instr) :=
   | 144 => some ([.ldrC x9 slotCR, ldg x4 (rD w)] ++ movi x10 (crfMask (fld w 12 19)) ++
       [lsl0 .bic x9 x9 x10, lsl0 .and x4 x4 x10, lsl0 .orr x9 x9 x4, .strC (.reg x9) slotCR] ++ advance)
   | 146 => some ([ldg x0 (rD w), .strC (.reg x0) slotMSR] ++ advance)
+  | 512 =>
+    let sh := 28 - 4 * fld w 6 8
+    some ([.ldrC x9 slotXER, .log .orr (.reg x6) .zr (.reg x9) .lsr 28, .ldrC x11 slotCR] ++
+      movi x12 (~~~((0xF : W) <<< sh)) ++ [lsl0 .and x11 x11 x12] ++
+      movi x12 0xF ++ [lsl0 .and x6 x6 x12,
+        .log .orr (.reg x11) (.reg x11) (.reg x6) .lsl (Fin.ofNat 32 sh), .strC (.reg x11) slotCR] ++
+      movi x12 0x0FFFFFFF ++ [lsl0 .and x9 x9 x12, .strC (.reg x9) slotXER] ++ advance)
   | 210 => some ([ldg x0 (rD w), .strC (.reg x0) (srSlot (fld w 12 15))] ++ advance)
   | 595 => some ([.ldrC x0 (srSlot (fld w 12 15)), stg (rD w) x0] ++ advance)
   | 54 | 86 | 246 | 278 | 306 | 470 | 566 | 982 | 598 | 854 => some advance

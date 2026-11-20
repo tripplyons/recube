@@ -113,6 +113,8 @@ def execCore (w : W) (s : State) : State :=
         if crm &&& (0x80 >>> f) = 0 then m else m ||| ((0xF : W) <<< (28 - 4 * f))) 0
       ({ s with cr := (s.cr &&& ~~~m) ||| (rS &&& m) }).next
     | 146 => ({ s with msr := rS }).next                                     -- mtmsr
+    | 512 =>                                                                 -- mcrxr
+      ({ s with cr := setCrField s.cr (fld w 6 8) (s.xer >>> 28), xer := s.xer &&& 0x0FFFFFFF }).next
     | 210 => ({ s with sr := fun i => if i.val = fld w 12 15 then rS else s.sr i }).next   -- mtsr
     | 242 => ({ s with sr := fun i => if i.val = (rB >>> 28).toNat then rS else s.sr i }).next -- mtsrin
     | 595 => (s.setGpr d (s.sr (Fin.ofNat 16 (fld w 12 15)))).next          -- mfsr

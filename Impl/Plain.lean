@@ -51,6 +51,10 @@ def plainOp (w : W) : Option (List Instr) :=
   | 21 =>
     some ([ldg x4 d] ++ rotl (fld w 16 20) ++ movi x2 (Ppc.mask (fld w 21 25) (fld w 26 30)) ++
       [lsl0 .and x0 x0 x2, stg a x0] ++ rec0 w x0 ++ advance)
+  | 23 =>
+    some ([ldg x4 d, ldg x2 (rB w), .subReg false (.reg x5) .zr (.reg x2) .lsl 0,
+        .shiftv .ror (.reg x0) (.reg x4) (.reg x5)] ++ movi x2 (Ppc.mask (fld w 21 25) (fld w 26 30)) ++
+      [lsl0 .and x0 x0 x2, stg a x0] ++ rec0 w x0 ++ advance)
   | 24 => some ([ldg x4 d] ++ movi x2 ui ++ [lsl0 .orr x0 x4 x2, stg a x0] ++ advance)
   | 25 => some ([ldg x4 d] ++ movi x2 (ui <<< 16) ++ [lsl0 .orr x0 x4 x2, stg a x0] ++ advance)
   | 26 => some ([ldg x4 d] ++ movi x2 ui ++ [lsl0 .eor x0 x4 x2, stg a x0] ++ advance)

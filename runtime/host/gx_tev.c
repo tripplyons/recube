@@ -206,8 +206,9 @@ static uint32_t generate(const struct key *k) {
 
     emit("    int z = clamp(int(in.pos.z * 16777216.0), 0, 0xFFFFFF);\n");
     if (k->ztex) {
+        /* With the depth test before texturing, the texture's depth goes to the fog only. */
         emit("    z = (u.ztex_bias + idot(u.ztex_mul, tex)%s) & 0xFFFFFF;\n", (k->ztex >> 2) == 1 ? " + z" : "");
-        emit("    o.z = float(z) / 16777216.0;\n");
+        if (!(k->misc & 2)) emit("    o.z = float(z) / 16777216.0;\n");
     }
     uint32_t fsel = k->fog >> 1 & 7;
     if (fsel) {
@@ -237,7 +238,7 @@ int gx_tev_shader(uint32_t *maps) {
             if (cache_n == cache_cap) cache = realloc(cache, (size_t)(cache_cap = cache_cap * 2 + 64) * sizeof *cache);
             cache[i].key = k;
             cache[i].maps = generate(&k);
-            cache[i].handle = rd_shader(src, k.misc >> 1 & 1, k.ztex != 0);
+            cache[i].handle = rd_shader(src, k.misc >> 1 & 1, k.ztex && !(k.misc & 2));
             cache_n++;
             LOG(LOG_GX, "shader %d:\n%s", cache[i].handle, src);
         }

@@ -131,6 +131,17 @@ theorem rotr_sub (v : W) (sh : Nat) (h : sh < 32) : v.rotateRight (32 - sh) = v.
 @[simp] theorem rotr_fld (v : W) (w : W) : v.rotateRight (32 - fld w 16 20) = v.rotateLeft (fld w 16 20) :=
   rotr_sub v _ (fld_lt w 16 20)
 
+/-- A rotate right by the negated count is a rotate left: `rlwnm` takes its count from a
+register. The left side is the form that `simp` gives the count. -/
+@[simp] theorem rotr_neg (v b : W) : v.rotateRight (4294967296 - b.toNat) = v.rotateLeft b.toNat := by
+  have hlt := b.isLt
+  have h : (4294967296 - b.toNat) % 32 = (32 - b.toNat % 32) % 32 := by omega
+  calc v.rotateRight (4294967296 - b.toNat)
+      = v.rotateRight ((4294967296 - b.toNat) % 32) := (BitVec.rotateRight_mod_eq_rotateRight ..).symm
+    _ = v.rotateRight ((32 - b.toNat % 32) % 32) := by rw [h]
+    _ = v.rotateLeft (b.toNat % 32) := rotr_eq_rotl v _ (Nat.mod_lt _ (by decide))
+    _ = v.rotateLeft b.toNat := BitVec.rotateLeft_mod_eq_rotateLeft ..
+
 /-! ## Multiply high -/
 
 @[simp] theorem mulhwu' (a b : W) :

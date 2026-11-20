@@ -16,9 +16,16 @@ behaves as the guest code does.
   <img src="docs/save.jpg" width="24%" alt="Saving from the pause menu">
 </p>
 
-The pictures show The Legend of Zelda: The Wind Waker, the one game tested so far. The
-first is the game's window on an Apple M3 Max. The others are frames that the host
-wrote with `--dump`.
+<p align="center">
+  <img src="docs/melee-title.jpg" width="24%" alt="Super Smash Bros. Melee title screen">
+  <img src="docs/melee-select.jpg" width="24%" alt="Character selection">
+  <img src="docs/melee-match.jpg" width="24%" alt="A Classic mode match">
+  <img src="docs/melee-attract.jpg" width="24%" alt="A demonstration match">
+</p>
+
+The pictures show The Legend of Zelda: The Wind Waker and Super Smash Bros. Melee, the
+two games tested so far. The first is The Wind Waker's window on an Apple M3 Max. The
+others are frames that the host wrote with `--dump`.
 
 ## How it works
 
@@ -72,7 +79,7 @@ format. Run these commands from the repository root.
 
 `lake build` builds the recompiler and checks the whole proof in about one minute. For
 The Wind Waker, `recube` takes about three minutes and writes 3 GB of assembly to
-`out`.
+`out`. For Super Smash Bros. Melee it takes about 70 seconds and writes 1.5 GB.
 
 The keyboard drives controller port 1. So does the first game controller that macOS
 reports.
@@ -120,12 +127,21 @@ On an Apple M3 Max the game runs at its full 30 frames per second and uses about
 one core. With `--speed 3` the island runs at about 1.6 times real time, so the margin
 for heavier scenes is small.
 
-The host has no code for one game, but only one game has run on it. Expect these limits
-with another game:
+Scripted runs of Super Smash Bros. Melee (USA, revision 2) boot the game, format a
+memory card, create the save data, and load it after a restart. They play the opening
+movie, go through the menus to a Classic mode match, and play the match at the game's
+60 frames per second. The match has sound. A spectrum of the recorded output shows
+continuous music, but nobody has listened to this game's sound yet, and nobody has
+played the game by hand. The other game modes are not tested.
+
+The host has no code for one game, but only two games have run on it. Expect these
+limits with another game:
 
 - Sound needs a model of the program that the game loads into the DSP. The host has
-  one, for the build of Nintendo's JAudio program in The Wind Waker. Another program
-  gets a warning and no sound, and the game can wait forever for the DSP.
+  two: the build of Nintendo's JAudio program in The Wind Waker, and the build of the
+  SDK's AX program in Super Smash Bros. Melee. Another program gets a warning and no
+  sound, and the game can wait forever for the DSP. The AX model resamples with linear
+  interpolation where AX uses a filter, and it leaves out the initial time delay.
 - The recompiler sees only code that is on the disc as a DOL or a REL file. A game that
   builds code at run time stops with "no recompiled code at this pc".
 - The host warns at a hardware register or a graphics command that it does not handle,

@@ -188,6 +188,10 @@ theorem rest_ok (w : W) (s : State) (hop : fld w 0 5 = 31) (c : List Instr)
        simp [Ppc.arith, Ppc.logical, ldg, stg, advance, rA, rD, rB, Ppc.State.next, needEnv, Ppc.State.external,
          ctx_srSlot, toPpc_setCtx_sr _ _ hsr, crfMask, lsl0]
        done)
+    | (simp only [Option.some.injEq] at h; subst h
+       simp only [Ppc.execCore, hop, fld_22_30, fld_21_21, hx]
+       simp [Ppc.arith, Ppc.logical, advance, Ppc.State.next, Ppc.setCrField, lsl0]
+       done)
 
 theorem tr31_ok (w : W) (s : State) (hop : fld w 0 5 = 31) (body : List Instr) (h : tr31 w = some body) :
     toPpc (execAll body s) = Ppc.execCore w (toPpc s) := by

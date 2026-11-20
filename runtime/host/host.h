@@ -133,6 +133,8 @@ void exi_init(void); void dsp_init(void); void ai_init(void); void gx_init(void)
 /* A program that a game runs on the DSP. The host answers its mailbox protocol. */
 struct dsp_program { const char *name; void (*start)(void); void (*mail)(uint32_t m); };
 extern const struct dsp_program dsp_zelda;                                  /* zelda.c */
+extern const struct dsp_program dsp_ax;                                     /* ax.c */
+void dsp_rom(void);                                                         /* back to the boot ROM */
 void dsp_mail(uint32_t value, bool irq);                                    /* mail to the CPU */
 
 void audio_init(bool device, double volume, const char *wav_path);
