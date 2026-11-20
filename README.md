@@ -66,20 +66,62 @@ hardware register. The host performs that one instruction in C. The host also st
 in for the console's hardware: the video, disc, serial, external, and audio interfaces,
 the DSP, and the graphics processor.
 
-## Get started
+## Use the application
+
+Recube.app turns a disc image into a macOS application that holds the game. You need
+an Apple silicon Mac and a disc image in ISO (GCM) or CISO format.
+
+1. Download `Recube-VERSION.zip` from the
+   [releases](https://github.com/tripplyons/recube/releases) and unzip it.
+2. Open Recube.app. The application has no Apple developer signature, so macOS blocks
+   the first launch. Open System Settings, go to Privacy & Security, and click Open
+   Anyway. The command `xattr -dr com.apple.quarantine Recube.app` does the same in the
+   terminal.
+3. Drop the disc image on the window and choose where to put the game's application.
+4. Open the game's application.
+
+Recube.app uses the assembler, the linker, and Python from Apple's command-line
+developer tools. If they are missing, it offers to install them. A build takes one to
+four minutes for the two games tested, and needs 2 to 4 GB of free space for temporary
+files.
+
+The game's application holds the recompiled game and a copy of the disc image. On the
+same APFS volume the copy shares its storage with the original. macOS checks a new
+application when it first opens: the window of Super Smash Bros. Melee stayed empty for
+9 to 15 seconds on the first launch, and for 1 second on later launches. The game writes its
+messages to `~/Library/Logs/recube/GAMEID.log`, and it accepts the options below when
+you start `Contents/MacOS/game` from the terminal.
+
+`Recube.app/Contents/MacOS/Recube DISC [OUT.app]` builds a game's application without
+the window.
+
+## Build from source
 
 You need an Apple silicon Mac, the Xcode command-line tools,
 [elan](https://github.com/leanprover/elan), and a disc image in ISO (GCM) or CISO
 format. Run these commands from the repository root.
 
     lake build
+    tools/gameapp.sh DISC
+
+`lake build` builds the recompiler and checks the whole proof in about one minute.
+`tools/gameapp.sh` builds the game's application beside the disc image, as Recube.app
+does. To get a plain executable and keep the intermediate files, run the steps
+yourself:
+
     tools/prelink.py DISC out
     .lake/build/bin/recube out/game.dol out
     out/game DISC
 
-`lake build` builds the recompiler and checks the whole proof in about one minute. For
-The Wind Waker, `recube` takes about three minutes and writes 3 GB of assembly to
+For The Wind Waker, `recube` takes about three minutes and writes 3 GB of assembly to
 `out`. For Super Smash Bros. Melee it takes about 70 seconds and writes 1.5 GB.
+
+`tools/build_app.sh VERSION` builds `build/Recube.app` and its zip file, and
+`tools/test_app.sh` tests the zip file without a disc. The workflow in
+`.github/workflows/release.yml` runs both. A tag such as `v0.1.0` makes it publish a
+release with the zip file.
+
+## Play
 
 The keyboard drives controller port 1. So does the first game controller that macOS
 reports.
@@ -94,7 +136,7 @@ reports.
 | T F G H | Directional pad |
 
 <details>
-<summary>Options of <code>out/game</code></summary>
+<summary>Options of the game executable</summary>
 
 | Option | Effect |
 | --- | --- |
@@ -180,7 +222,8 @@ not proved:
 | `Proof.lean`, `Proof/` | The proof. A `Proof` module that covers one `Impl` module has the same name. |
 | `Main.lean` | The `recube` command. |
 | `runtime/` | The dispatcher, the bare runner `bare.c`, and the game host in `host/`. |
-| `tools/` | The prelinker, scripts that make DOL files from discs and ELF files, and a check of the assembly printer. |
+| `app/` | The window of Recube.app. |
+| `tools/` | The prelinker, the scripts that build a game's application and Recube.app, scripts that make DOL files from discs and ELF files, and a check of the assembly printer. |
 | `bench/` | Four guest benchmark programs and the script that runs them. |
 
 `recube --bare program.dol out` recompiles a program without the game host. `out/game

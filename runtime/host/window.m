@@ -21,6 +21,16 @@ static void (*guest_main)(void);
 static void *guest_thread(void *arg) {
     (void)arg;
     guest_main();
+    /* The guest stopped by itself. Say why before the window goes away. */
+    if (!host_quit_asked) dispatch_sync(dispatch_get_main_queue(), ^{
+        NSAlert *alert = [NSAlert new];
+        alert.alertStyle = NSAlertStyleCritical;
+        alert.messageText = @"The game stopped";
+        NSString *why = [NSString stringWithFormat:@"Recube could not go on: %s.", host_stop_reason];
+        if (host_log_path) why = [why stringByAppendingFormat:@" The report is in %s.", host_log_path];
+        alert.informativeText = why;
+        [alert runModal];
+    });
     exit(0);
 }
 
@@ -48,10 +58,10 @@ static void *guest_thread(void *arg) {
 @end
 
 @implementation AppDelegate
-- (void)windowWillClose:(NSNotification *)n { host_stop("window closed"); }
+- (void)windowWillClose:(NSNotification *)n { host_quit("window closed"); }
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)a { return NO; }
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)a {
-    host_stop("quit");
+    host_quit("quit");
     return NSTerminateCancel;            /* the guest thread ends the process */
 }
 /* Copy the first controller's state for input.c. */

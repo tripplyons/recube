@@ -1,0 +1,53 @@
+name: Release
+
+# Builds Recube.app on an Apple silicon runner and tests it. A tag such as v0.1.0 also
+# publishes a release that holds the zipped application. A run started by hand keeps
+# the zip as a workflow artifact and publishes nothing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  app:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Lean
+        run: |
+          test "$(uname -m)" = arm64
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh |
+            sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Build Recube.app and check the proof
+        run: |
+          case "$GITHUB_REF" in
+            refs/tags/v*) version=${GITHUB_REF_NAME#v} ;;
+            *) version=0.0.0-$(git rev-parse --short HEAD) ;;
+          esac
+          echo "version=$version" >> "$GITHUB_ENV"
+          tools/build_app.sh "$version"
+
+      - name: Test Recube.app
+        run: tools/test_app.sh "build/Recube-$version.zip"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Recube-${{ env.version }}
+          path: build/Recube-${{ env.version }}.zip
+          if-no-files-found: error
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "build/Recube-$version.zip" \
+            --title "Recube $version" --generate-notes \
+            --notes "Recube.app turns a GameCube disc image into a macOS application. It needs an Apple silicon Mac. The README says how to open it the first time and how to use it."

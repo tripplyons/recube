@@ -74,9 +74,14 @@ void ev_run_due(void);
  * at the guest PC. */
 void interp_step(void);
 void interp_exec(uint32_t w);
-/* Stop the guest. The run loop reports the reason and the guest state. */
+/* Stop the guest. The run loop reports the reason and the guest state. host_quit is
+ * for a stop that the user asked for; the window shows an alert after any other stop. */
 extern const char *host_stop_reason;
+extern bool host_quit_asked;
 void host_stop(const char *why);
+void host_quit(const char *why);
+/* The file that holds this run's messages, or 0 when they go to the terminal. */
+extern const char *host_log_path;
 extern uint64_t host_frames;              /* frames presented so far */
 
 /* ---------------------------------------------------------------- rel.c */

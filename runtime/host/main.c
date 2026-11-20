@@ -1,11 +1,14 @@
 /* The run loop of the game host. See host.h. */
 #include "render.h"
 
+#include <limits.h>
+#include <mach-o/dyld.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 extern const uint8_t embed_dol[], embed_dol_end[], embed_modules[], embed_modules_end[];
 extern const char embed_symbols[], embed_symbols_end[];
@@ -17,7 +20,11 @@ static double seconds_limit;
 static volatile sig_atomic_t interrupted;
 static uint64_t idle_sleeps;
 
+bool host_quit_asked;
+const char *host_log_path;
+
 void host_stop(const char *why) { if (!host_stop_reason) host_stop_reason = why; }
+void host_quit(const char *why) { if (!host_stop_reason) { host_quit_asked = true; host_stop_reason = why; } }
 
 /* The dispatcher asks for a block that the image does not have. Stop the guest. */
 static void stop_stub(void) {}
@@ -111,9 +118,9 @@ static void run(void) {
             sample(pc);
             for (;;) {
                 ev_run_due();
-                if (interrupted) host_stop("interrupted");
-                if (frame_limit && host_frames >= frame_limit) host_stop("frame limit reached");
-                if (seconds_limit > 0 && (double)(cpu_ticks() - start) > seconds_limit * TICKS_PER_SEC) host_stop("time limit reached");
+                if (interrupted) host_quit("interrupted");
+                if (frame_limit && host_frames >= frame_limit) host_quit("frame limit reached");
+                if (seconds_limit > 0 && (double)(cpu_ticks() - start) > seconds_limit * TICKS_PER_SEC) host_quit("time limit reached");
                 cpu_check_interrupts();
                 /* A guest that waits for an interrupt: sleep in place of the turns of its loop. */
                 if (host_stop_reason || !cpu_idle_loop(guest_ctx[PC])) break;
@@ -129,11 +136,48 @@ static void run(void) {
 
 bool input_script(const char *path);     /* input.c */
 
+/* ---------------------------------------------------------------- application bundle */
+
+/* tools/gameapp.sh puts this executable in an application bundle with the disc image
+ * beside it (Contents/MacOS/game, Contents/Resources/disc.img). The path of that image,
+ * or 0 for an executable that is not in such a bundle. */
+static const char *bundle_disc(void) {
+    static char path[PATH_MAX + 32];
+    char exe[PATH_MAX];
+    uint32_t n = sizeof exe;
+    if (_NSGetExecutablePath(exe, &n) || !realpath(exe, path)) return 0;
+    char *slash = strrchr(path, '/');
+    if (!slash) return 0;
+    strcpy(slash, "/../Resources/disc.img");
+    return access(path, R_OK) ? 0 : path;
+}
+
+/* A game that the Finder started has /dev/null for its messages. Send them to
+ * ~/Library/Logs/recube/GAMEID.log. */
+static void log_to_file(void) {
+    static char path[1024];
+    char id[7] = { 0 };
+    const char *home = getenv("HOME");
+    struct stat err, null;
+    if (!home || stat("/dev/null", &null)) return;
+    if (!fstat(2, &err) && !(S_ISCHR(err.st_mode) && err.st_rdev == null.st_rdev)) return;
+    disc_read(0, (uint8_t *)id, 6);
+    for (int i = 0; i < 6; i++)
+        if (!(id[i] >= '0' && id[i] <= '9') && !(id[i] >= 'A' && id[i] <= 'Z')) id[i] = '_';
+    snprintf(path, sizeof path, "%s/Library/Logs/recube", home);
+    mkdir(path, 0755);
+    size_t n = strlen(path);
+    snprintf(path + n, sizeof path - n, "/%s.log", id);
+    if (!freopen(path, "w", stderr)) return;
+    setvbuf(stderr, 0, _IOLBF, 0);
+    host_log_path = path;
+}
+
 int main(int argc, char **argv) {
     const char *disc = 0, *dump = 0, *card = 0, *wav = 0;
     int scale = 2, dump_every = 1;
     double volume = 1.0;
-    bool headless = false;
+    bool headless = false, usage = false;
     for (int i = 1; i < argc; i++) {
         bool arg = i + 1 < argc;
         if (!strcmp(argv[i], "--frames") && arg) frame_limit = strtoull(argv[++i], 0, 0);
@@ -148,10 +192,13 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--script") && arg) { if (!input_script(argv[++i])) { perror(argv[i]); return 2; } }
         else if (!strcmp(argv[i], "--headless")) headless = true;
         else if (argv[i][0] != '-' && !disc) disc = argv[i];
-        else { disc = 0; break; }
+        else { usage = true; break; }
     }
-    if (!disc) {
+    bool bundled = !disc && !usage;
+    if (bundled) disc = bundle_disc();
+    if (!disc || usage) {
         fprintf(stderr, "usage: %s DISC [options]\n"
+                        "In an application bundle, DISC defaults to Contents/Resources/disc.img.\n"
                         "  --scale N        render at N times the console's resolution (default 2)\n"
                         "  --headless       no window\n"
                         "  --frames N       stop after N frames\n"
@@ -170,6 +217,7 @@ int main(int argc, char **argv) {
     log_init();
     sym_init(embed_symbols, (size_t)(embed_symbols_end - embed_symbols));
     if (!disc_open(disc)) return 2;
+    if (bundled) log_to_file();
     guest_init_image(embed_dol, (size_t)(embed_dol_end - embed_dol));
     rel_init(embed_modules, (size_t)(embed_modules_end - embed_modules));
     disc_boot();
