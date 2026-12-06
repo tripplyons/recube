@@ -123,16 +123,27 @@ def instr (blk : Nat) : Instr → String
   | .jmp j => s!"b {blockSym j}"
   | .exit => "ret"
 
+/-- Intra-block branch target index of an instruction, if any. -/
+def branchTarget : Instr → Option Nat
+  | .b t | .bcond _ t | .cbz _ _ t | .tbz _ _ _ t => some t
+  | _ => none
+
 /-- The code of blocks `lo` to `hi - 1`. Each block symbol is visible to the linker but
-not exported, so the code of a large program can be split over several files. -/
+not exported, so the code of a large program can be split over several files. Only
+instructions targeted by an intra-block branch receive a local label. -/
 def blocks (p : Program) (lo hi : Nat) : String := Id.run do
   let mut out : Array String := #["\t.text", "\t.p2align 2"]
   for j in [lo:hi] do
     let some b := p.blocks[j]? | continue
+    let mut need : Array Bool := Array.replicate b.code.size false
+    for ins in b.code do
+      if let some t := branchTarget ins then
+        if h : t < need.size then need := need.set t true
     out := out.push s!"\t.private_extern {blockSym j}"
     out := out.push s!"{blockSym j}:"
     for h : i in [0:b.code.size] do
-      out := out.push s!"{label j i}:"
+      if need[i]! then
+        out := out.push s!"{label j i}:"
       out := out.push s!"\t{instr j b.code[i]}"
     out := out.push "\tbrk #0"
   return "\n".intercalate (out.push "").toList

@@ -233,10 +233,13 @@ theorem arith63_ok (w : W) (s : State) (hop : fld w 0 5 = 63) (c : List Instr) (
 theorem fpccTail_ctx (f : Nat) (s : State) :
     (execAll (fpccTail f) s).ctx = (setCtx s slotCR (Ppc.setCrField (toPpc s).cr f
       (Ppc.crValue (Cond.mi.holds s) (Cond.gt.holds s) s.z s.v))).ctx := by
-  simp [fpccTail, lsl0, Ppc.setCrField, Ppc.crValue, Cond.holds]
+  simp [fpccTail, Ppc.setCrField, Cond.holds]
+  rw [← BitVec.rotateRight_mod_eq_rotateRight, bfm_cr4]
+  congr 2; congr 2; congr 1
+  cases s.n <;> cases s.z <;> cases s.c <;> cases s.v <;> decide
 
 theorem fpccTail_mem (f : Nat) (s : State) : (execAll (fpccTail f) s).mem = s.mem := by
-  simp [fpccTail, lsl0]
+  simp [fpccTail]
 
 theorem crValue_fcmp (c : Fp.Cmp) :
     Ppc.crValue (fcmpFlags c).1 (!(fcmpFlags c).2.1 && (fcmpFlags c).1 == (fcmpFlags c).2.2.2)

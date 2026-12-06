@@ -22,15 +22,17 @@ def plainOp (w : W) : Option (List Instr) :=
   | 8 => some ([ldg x1 a] ++ movi x2 si ++ [.subReg true (.reg x0) (.reg x2) (.reg x1) .lsl 0, stg d x0] ++
       carryToX6 ++ setCa ++ advance)
   | 10 => if fld w 10 10 = 1 then none else
-      some ([ldg x1 a] ++ movi x2 ui ++ crCompare (fld w 6 8) false x1 (.reg x2) ++ advance)
+      some ([ldg x1 a] ++ (if ui.toNat < 4096 then .subsImm .zr x1 (ui.extractLsb' 0 12) false :: crTail (fld w 6 8) false
+        else movi x2 ui ++ crCompare (fld w 6 8) false x1 (.reg x2)) ++ advance)
   | 11 => if fld w 10 10 = 1 then none else
-      some ([ldg x1 a] ++ movi x2 si ++ crCompare (fld w 6 8) true x1 (.reg x2) ++ advance)
+      some ([ldg x1 a] ++ (if si.toNat < 4096 then .subsImm .zr x1 (si.extractLsb' 0 12) false :: crTail (fld w 6 8) true
+        else movi x2 si ++ crCompare (fld w 6 8) true x1 (.reg x2)) ++ advance)
   | 12 => some ([ldg x1 a] ++ movi x2 si ++ [.addReg true (.reg x0) (.reg x1) (.reg x2) .lsl 0, stg d x0] ++
       carryToX6 ++ setCa ++ advance)
   | 13 => some ([ldg x1 a] ++ movi x2 si ++ [.addReg true (.reg x0) (.reg x1) (.reg x2) .lsl 0, stg d x0] ++
       carryToX6 ++ setCa ++ crCompare 0 true x0 .zr ++ advance)
-  | 14 => some (ldA0 x1 w ++ movi x2 si ++ [.addReg false (.reg x0) (.reg x1) (.reg x2) .lsl 0, stg d x0] ++ advance)
-  | 15 => some (ldA0 x1 w ++ movi x2 (si <<< 16) ++ [.addReg false (.reg x0) (.reg x1) (.reg x2) .lsl 0, stg d x0] ++ advance)
+  | 14 => some ((if fld w 11 15 = 0 then movi x0 si else ldg x1 a :: addConst x0 x1 x2 si) ++ [stg d x0] ++ advance)
+  | 15 => some ((if fld w 11 15 = 0 then movi x0 (si <<< 16) else ldg x1 a :: addConst x0 x1 x2 (si <<< 16)) ++ [stg d x0] ++ advance)
   | 16 =>
     let bd : W := (w.extractLsb' 2 14 ++ (0 : BitVec 2)).signExtend 32
     some ([.ldrC x3 slotPC] ++ movi x2 bd ++

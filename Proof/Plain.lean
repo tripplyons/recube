@@ -105,10 +105,11 @@ theorem logical_ok (w : W) (s : State) (hop : fld w 0 5 = 31) (c : List Instr)
   by_cases h792 : fld w 21 30 = 792
   · exact sraw_ok w s hop h792 c h
   unfold tr31logical at h
-  split at h <;> rename_i hx <;> (try exact absurd hx h824) <;> (try exact absurd hx h792) <;> simp only [Option.some.injEq, reduceCtorEq] at h <;> subst h <;>
+  split at h <;> rename_i hx <;> (try exact absurd hx h824) <;> (try exact absurd hx h792) <;>
+    (try split at h) <;> simp only [Option.some.injEq, reduceCtorEq] at h <;> subst h <;>
     simp only [Ppc.execCore, hop, fld_22_30, fld_21_21, hx] <;>
     by_cases h31 : fld w 31 31 = 1 <;>
-    simp [Ppc.arith, Ppc.logical, ldg, stg, advance, rA, rD, rB, Ppc.State.next, lsl0, h31, rec0, notR, Ppc.clz32,
+    simp_all [Ppc.arith, Ppc.logical, ldg, stg, advance, rA, rD, rB, Ppc.State.next, lsl0, h31, rec0, notR, Ppc.clz32,
       setCa, Ppc.State.setCa, extsh_eq, extsb_eq]
 
 theorem mfspr_ok (w : W) (s : State) (hop : fld w 0 5 = 31) (hx : fld w 21 30 = 339) (c : List Instr)
@@ -240,6 +241,25 @@ theorem tr19_ok (w : W) (s : State) (hop : fld w 0 5 = 19) (body : List Instr) (
 
 /-! ## Every instruction -/
 
+private theorem toPpc_adv (s : State) : toPpc (execAll advance s) = (toPpc s).next := by
+  simp [advance, Ppc.State.next]
+
+private theorem toPpc_cmpImm (f : Nat) (sg : Bool) (a : Reg) (v : W) (hv : v.toNat < 4096) (s : State) :
+    toPpc (execAll (.subsImm .zr a (v.extractLsb' 0 12) false :: crTail f sg) s) =
+      { toPpc s with cr := cmpCr (toPpc s) f sg (s.r (.reg a)) v } := by
+  have heq : (v.extractLsb' 0 12).setWidth 32 <<< 0 = v := by
+    apply BitVec.eq_of_toNat_eq; simp [Nat.mod_eq_of_lt hv]; omega
+  rw [← toPpc_setCtx_cr]
+  apply toPpc_ext
+  · simp only [execAll_cons, exec_subsImm, Option.getD_some, Bool.false_eq_true, if_false, heq, w_zr]
+    rw [crTail_ctx]
+    simp only [toPpc_flags, flags_z, cmpCr]
+    cases sg <;> simp only [Cond.holds, flags_n, flags_z, flags_c, flags_v, Bool.false_eq_true, if_false, if_true]
+    · rw [sub_gt_u, sub_c, sub_z, Bool.not_not]; rfl
+    · rw [sub_gt_s, sub_n_ne_v, sub_z]; rfl
+  · simp only [execAll_cons, exec_subsImm, Option.getD_some, w_zr]
+    rw [crTail_mem]; rfl
+
 set_option maxHeartbeats 400000 in
 theorem plainOp_ok (w : W) (s : State) (body : List Instr) (h : plainOp w = some body) :
     toPpc (execAll body s) = Ppc.execCore w (toPpc s) := by
@@ -249,9 +269,9 @@ theorem plainOp_ok (w : W) (s : State) (body : List Instr) (h : plainOp w = some
     | (simp at h; done)
     | (simp only [Option.some.injEq] at h; subst h
        simp only [Ppc.execCore, hop]
-       by_cases h30 : fld w 30 30 = 1 <;> by_cases h31 : fld w 31 31 = 1 <;>
+       by_cases h0 : fld w 11 15 = 0 <;> by_cases h30 : fld w 30 30 = 1 <;> by_cases h31 : fld w 31 31 = 1 <;>
        simp [ldg, stg, advance, rA, rD, rB, Ppc.State.next, ldA0, lsl0, carryToX6, setCa, Ppc.State.setCa, rec0,
-         rotl, h30, h31] <;>
+         h0, h30, h31] <;>
        (try (split <;> simp [*])) <;> (try (split <;> rfl))
        done)
     | (split at h
@@ -259,7 +279,12 @@ theorem plainOp_ok (w : W) (s : State) (body : List Instr) (h : plainOp w = some
        · rename_i h10
          simp only [Option.some.injEq] at h; subst h
          simp only [Ppc.execCore, hop, h10, if_false]
-         simp [ldg, stg, advance, rA, rD, rB, Ppc.State.next]
+         split
+         · rename_i hv
+           simp only [execAll_append, toPpc_adv]
+           rw [toPpc_cmpImm _ _ _ _ hv]
+           simp [ldg, rA, Ppc.State.next]
+         · simp [ldg, advance, rA, Ppc.State.next]
        done)
     | exact tr19_ok w s hop body h
     | exact tr31_ok w s hop body h

@@ -42,14 +42,36 @@ def cmpCr (t : Ppc.State) (f : Nat) (sg : Bool) (A B : W) : W :=
   Ppc.setCrField t.cr f (Ppc.crValue (if sg then A.slt B else A.ult B) (if sg then B.slt A else B.ult A)
     (decide (A = B)) t.so)
 
+theorem bfm_cr4 (dst v : W) (f : Nat) :
+    (dst &&& ~~~(bfMasks ((32 - (28 - 4 * f)) % 32) 3).2 |||
+      (dst &&& ~~~(bfMasks ((32 - (28 - 4 * f)) % 32) 3).1 |||
+        v.rotateRight ((32 - (28 - 4 * f)) % 32) &&& (bfMasks ((32 - (28 - 4 * f)) % 32) 3).1) &&&
+      (bfMasks ((32 - (28 - 4 * f)) % 32) 3).2) =
+    (dst &&& ~~~(15#32 <<< (28 - 4 * f)) ||| (v &&& 15#32) <<< (28 - 4 * f)) := by
+  have hsh : 28 - 4 * f = 28 ∨ 28 - 4 * f = 24 ∨ 28 - 4 * f = 20 ∨ 28 - 4 * f = 16 ∨
+      28 - 4 * f = 12 ∨ 28 - 4 * f = 8 ∨ 28 - 4 * f = 4 ∨ 28 - 4 * f = 0 := by omega
+  rcases hsh with h | h | h | h | h | h | h | h <;> rw [h] <;>
+  · apply BitVec.eq_of_getLsbD_eq; intro i hi
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 ∨ i = 14 ∨ i = 15 ∨ i = 16 ∨ i = 17 ∨ i = 18 ∨ i = 19 ∨ i = 20 ∨ i = 21 ∨ i = 22 ∨ i = 23 ∨ i = 24 ∨ i = 25 ∨ i = 26 ∨ i = 27 ∨ i = 28 ∨ i = 29 ∨ i = 30 ∨ i = 31 by omega) with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
+    simp [bfMasks]
+
+theorem crBits_eq (a b c d : Bool) :
+    ((if d then 1#32 else 0#32) ||| (if c then 1#32 else 0#32) <<< 1 |||
+      ((if b then 1#32 else 0#32) ||| (if a then 1#32 else 0#32) <<< 1) <<< 2) =
+    Ppc.crValue a b c d := by
+  cases a <;> cases b <;> cases c <;> cases d <;> decide
+
 theorem crTail_ctx (f : Nat) (sg : Bool) (s : State) :
     (execAll (crTail f sg) s).ctx = (setCtx s slotCR (Ppc.setCrField (toPpc s).cr f
       (Ppc.crValue ((if sg then Cond.lt else Cond.lo).holds s) ((if sg then Cond.gt else Cond.hi).holds s)
         s.z (toPpc s).so))).ctx := by
-  cases sg <;> simp [crTail, lsl0, Ppc.setCrField, Ppc.crValue, Ppc.State.so]
+  cases sg <;> simp [crTail, Ppc.setCrField, Ppc.State.so] <;>
+  · rw [← BitVec.rotateRight_mod_eq_rotateRight, bfm_cr4]
+    congr 2; congr 2; congr 1
+    cases s.n <;> cases s.z <;> cases s.c <;> cases s.v <;> cases ((toPpc s).xer[31]) <;> decide
 
 theorem crTail_mem (f : Nat) (sg : Bool) (s : State) : (execAll (crTail f sg) s).mem = s.mem := by
-  cases sg <;> simp [crTail, lsl0]
+  cases sg <;> simp [crTail]
 
 @[simp] theorem crCompare_ctx (f : Nat) (sg : Bool) (a : Reg) (b : RZ) (s : State) :
     (execAll (crCompare f sg a b) s).ctx = (setCtx s slotCR (cmpCr (toPpc s) f sg (s.r (.reg a)) (s.r b))).ctx := by
@@ -181,8 +203,74 @@ theorem and_mask_eq_zero (x : W) (n : Nat) (hn : n < 32) :
   have h2 : 0 < 2 ^ n := Nat.two_pow_pos n
   rw [Nat.mod_eq_of_lt (by omega), Nat.and_two_pow_sub_one_eq_mod]
   simp
+theorem bfm_ca (dst v : W) (hv : v = 0#32 ∨ v = 1#32) :
+    (dst &&& ~~~(bfMasks 3 0).2 |||
+      (dst &&& ~~~(bfMasks 3 0).1 ||| v.rotateRight 3 &&& (bfMasks 3 0).1) &&& (bfMasks 3 0).2) =
+    (dst &&& 3758096383#32 ||| v <<< 29) := by
+  rcases hv with rfl | rfl <;>
+  · apply BitVec.eq_of_getLsbD_eq; intro i hi
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 ∨ i = 14 ∨ i = 15 ∨ i = 16 ∨ i = 17 ∨ i = 18 ∨ i = 19 ∨ i = 20 ∨ i = 21 ∨ i = 22 ∨ i = 23 ∨ i = 24 ∨ i = 25 ∨ i = 26 ∨ i = 27 ∨ i = 28 ∨ i = 29 ∨ i = 30 ∨ i = 31 by omega) with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
+    simp [bfMasks]
+
+@[simp] theorem ite_eq_false_01 (c : Bool) :
+    (if c = false then 0#32 else 1#32) = (if c = true then 1#32 else 0#32) := by
+  cases c <;> rfl
+
 @[simp] theorem ca_set (x : W) : x &&& 3758096383#32 ||| 536870912#32 = x ||| 536870912#32 := by
   apply BitVec.eq_of_getLsbD_eq; intro i hi
   rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 ∨ i = 14 ∨ i = 15 ∨ i = 16 ∨ i = 17 ∨ i = 18 ∨ i = 19 ∨ i = 20 ∨ i = 21 ∨ i = 22 ∨ i = 23 ∨ i = 24 ∨ i = 25 ∨ i = 26 ∨ i = 27 ∨ i = 28 ∨ i = 29 ∨ i = 30 ∨ i = 31 by omega) with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> simp
+
+@[simp] theorem bfm_ca_0 (dst : W) :
+    (dst &&& ~~~(bfMasks 3 0).2 ||| dst &&& ~~~(bfMasks 3 0).1 &&& (bfMasks 3 0).2) = dst &&& 3758096383#32 := by
+  simpa using bfm_ca dst 0#32 (Or.inl rfl)
+
+@[simp] theorem bfm_ca_1 (dst : W) :
+    (dst &&& ~~~(bfMasks 3 0).2 |||
+      (dst &&& ~~~(bfMasks 3 0).1 ||| 536870912#32 &&& (bfMasks 3 0).1) &&& (bfMasks 3 0).2) = dst ||| 536870912#32 := by
+  simpa [ca_set] using bfm_ca dst 1#32 (Or.inr rfl)
+
+@[simp] theorem bfm_ca_ite (dst : W) (c : Bool) :
+    (dst &&& ~~~(bfMasks 3 0).2 |||
+      (dst &&& ~~~(bfMasks 3 0).1 ||| (if c then 1#32 else 0#32).rotateRight 3 &&& (bfMasks 3 0).1) &&& (bfMasks 3 0).2) =
+    (dst &&& 3758096383#32 ||| (if c then 1#32 else 0#32) <<< 29) := by
+  cases c <;> exact bfm_ca dst _ (by simp)
+
+@[simp] theorem sbfm_h_eq (v : W) :
+    ((if v[15] = true then 4294967295#32 else 0#32) &&& ~~~(bfMasks 0 15).2 |||
+      v.rotateRight 0 &&& (bfMasks 0 15).1 &&& (bfMasks 0 15).2) =
+    (v.extractLsb' 0 16).signExtend 32 := by
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 ∨ i = 14 ∨ i = 15 ∨ i = 16 ∨ i = 17 ∨ i = 18 ∨ i = 19 ∨ i = 20 ∨ i = 21 ∨ i = 22 ∨ i = 23 ∨ i = 24 ∨ i = 25 ∨ i = 26 ∨ i = 27 ∨ i = 28 ∨ i = 29 ∨ i = 30 ∨ i = 31 by omega) with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
+  cases hv : v[15] <;> simp [bfMasks, BitVec.getElem_signExtend, BitVec.getMsbD, hv]
+
+@[simp] theorem sbfm_b_eq (v : W) :
+    ((if v[7] = true then 4294967295#32 else 0#32) &&& ~~~(bfMasks 0 7).2 |||
+      v.rotateRight 0 &&& (bfMasks 0 7).1 &&& (bfMasks 0 7).2) =
+    (v.extractLsb' 0 8).signExtend 32 := by
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 ∨ i = 14 ∨ i = 15 ∨ i = 16 ∨ i = 17 ∨ i = 18 ∨ i = 19 ∨ i = 20 ∨ i = 21 ∨ i = 22 ∨ i = 23 ∨ i = 24 ∨ i = 25 ∨ i = 26 ∨ i = 27 ∨ i = 28 ∨ i = 29 ∨ i = 30 ∨ i = 31 by omega) with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
+  cases hv : v[7] <;> simp [bfMasks, BitVec.getElem_signExtend, BitVec.getMsbD, hv]
+
+@[simp] theorem execAll_rotl (sh : Nat) (s : State) :
+    execAll (rotl sh) s = s.w (.reg x0) ((s.r (.reg x4)).rotateLeft sh) := by
+  unfold rotl
+  by_cases h0 : sh % 32 = 0
+  · rw [if_pos h0]; simp only [execAll_cons, execAll_nil, lsl0, exec_log, Option.getD_some, LogOp.setsFlags,
+      Bool.false_eq_true, if_false, LogOp.apply, Shift.apply, Fin.val_zero, BitVec.shiftLeft_zero, BitVec.or_self]
+    apply congrArg (s.w (.reg x0))
+    rw [← BitVec.rotateLeft_mod_eq_rotateLeft, h0]
+    apply BitVec.eq_of_getLsbD_eq; intro i hi; simp [hi]
+  · rw [if_neg h0]; simp only [execAll_cons, execAll_nil, exec_extr, Option.getD_some, Fin.val_ofNat]
+    apply congrArg (s.w (.reg x0))
+    have hsh : sh % 32 < 32 := Nat.mod_lt _ (by decide)
+    have hpos : 0 < sh % 32 := Nat.pos_of_ne_zero h0
+    rw [Nat.mod_eq_of_lt (by omega : 32 - sh % 32 < 32), Nat.mod_eq_of_lt (by omega : 32 - sh % 32 < 32),
+      ← BitVec.rotateLeft_mod_eq_rotateLeft]
+    apply BitVec.eq_of_getLsbD_eq; intro i hi
+    simp only [BitVec.getLsbD_setWidth, hi, decide_true, Bool.true_and, BitVec.getLsbD_ushiftRight,
+      BitVec.getLsbD_append, BitVec.getLsbD_rotateLeft]
+    by_cases h1 : 32 - sh % 32 + i < 32
+    · simp [h1, show i < sh % 32 by omega]
+    · simp [h1, show ¬(i < sh % 32) by omega, show 32 - sh % 32 + i - 32 = i - sh % 32 by omega]
 
 end Proof

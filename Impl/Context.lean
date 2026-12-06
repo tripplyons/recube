@@ -24,9 +24,26 @@ def lsl0 (op : LogOp) (d n m : Reg) : Instr := .log op (.reg d) (.reg n) (.reg m
 /-- `d := 0 ||| ~~~n` -/
 def notR (d n : Reg) : Instr := .log .orn (.reg d) .zr (.reg n) .lsl 0
 
-/-- Load the constant `v` into `d`. -/
+/-- Load the constant `v` into `d`, using one instruction when `v` fits in 16 bits,
+shifted 16 bits, or their bitwise complements. -/
 def movi (d : Reg) (v : W) : List Instr :=
-  [.movz d (v.extractLsb' 0 16) false, .movk d (v.extractLsb' 16 16) true]
+  let lo := v.extractLsb' 0 16
+  let hi := v.extractLsb' 16 16
+  if hi = 0 then [.movz d lo false]
+  else if lo = 0 then [.movz d hi true]
+  else if hi = 0xFFFF then [.movn d (~~~lo) false]
+  else if lo = 0xFFFF then [.movn d (~~~hi) true]
+  else [.movz d lo false, .movk d hi true]
+
+/-- `d := n + v`, using an immediate add/sub when `v` fits in 12 bits (unshifted or shifted
+by 12). Clobbers `tmp` only in the fallback case. -/
+def addConst (d n tmp : Reg) (v : W) : List Instr :=
+  if v = 0 then if d = n then [] else [lsl0 .orr d n n]
+  else if v.toNat < 4096 then [.addImm d n (v.extractLsb' 0 12) false]
+  else if (-v).toNat < 4096 then [.subImm d n ((-v).extractLsb' 0 12) false]
+  else if v.toNat % 4096 = 0 && v.toNat < 4096 * 4096 then [.addImm d n (v.extractLsb' 12 12) true]
+  else if (-v).toNat % 4096 = 0 && (-v).toNat < 4096 * 4096 then [.subImm d n ((-v).extractLsb' 12 12) true]
+  else movi tmp v ++ [.addReg false (.reg d) (.reg n) (.reg tmp) .lsl 0]
 
 /-- `pc := pc + 4`. -/
 def advance : List Instr :=

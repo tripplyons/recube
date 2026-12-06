@@ -12,19 +12,20 @@ def negNum0 : List Instr := [.fop1 .neg 1 0, .fcmp 0 0, .fcsel 0 0 1 .vs]
 def oneD (d : FReg) : List Instr := [.movz64 x0 0x3FF0 3, .fmovDX d (.reg x0)]
 
 /-- Replace CR field `f` with FL, FG, FE, FU from the flags of a preceding `fcmp`.
-Clobbers x5-x12. -/
+Clobbers x6-x11. -/
 def fpccTail (f : Nat) : List Instr :=
   let sh := 28 - 4 * f
-  movi x5 8 ++ [.csel .csel (.reg x6) (.reg x5) .zr .mi] ++
-  movi x5 4 ++ [.csel .csel (.reg x7) (.reg x5) .zr .gt] ++
-  movi x5 2 ++ [.csel .csel (.reg x8) (.reg x5) .zr .eq] ++
-  movi x5 1 ++ [.csel .csel (.reg x10) (.reg x5) .zr .vs,
-    lsl0 .orr x6 x6 x7, lsl0 .orr x6 x6 x8, lsl0 .orr x6 x6 x10,
-    .ldrC x11 slotCR] ++
-  movi x12 (~~~((0xF : W) <<< sh)) ++ [lsl0 .and x11 x11 x12] ++
-  movi x12 0xF ++ [lsl0 .and x6 x6 x12,
-    .log .orr (.reg x11) (.reg x11) (.reg x6) .lsl (Fin.ofNat 32 sh),
-    .strC (.reg x11) slotCR]
+  let immr := Fin.ofNat 32 ((32 - sh) % 32)
+  [.csel .csinc (.reg x6) .zr .zr .pl,
+   .csel .csinc (.reg x7) .zr .zr .le,
+   .csel .csinc (.reg x8) .zr .zr .ne,
+   .csel .csinc (.reg x10) .zr .zr .vc,
+   .log .orr (.reg x6) (.reg x7) (.reg x6) .lsl 1,
+   .log .orr (.reg x8) (.reg x10) (.reg x8) .lsl 1,
+   .log .orr (.reg x6) (.reg x8) (.reg x6) .lsl 2,
+   .ldrC x11 slotCR,
+   .bf .bfm (.reg x11) (.reg x6) immr 3,
+   .strC (.reg x11) slotCR]
 
 /-- `fcmpu`/`fcmpo` of FPRs `a` and `b` into CR field `f`. -/
 def fpCompare (f : Nat) (a b : Fin 32) : List Instr :=

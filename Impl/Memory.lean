@@ -15,19 +15,18 @@ structure Tr where
   body : List Instr
   fp : Bool := false
 
-/-- Flags for the address in x1: `hs` holds when it is not in main RAM. Clobbers x2, x5. -/
+/-- Flags for the address in x1: `ne` holds when it is not in main RAM. Clobbers x2. -/
 def ramCheck : List Instr :=
-  movi x2 0x80000000 ++ [lsl0 .eor x2 x1 x2] ++ movi x5 0x04000000 ++
-  [.subReg true .zr (.reg x2) (.reg x5) .lsl 0]
+  [.log .orr (.reg x2) .zr (.reg x1) .lsr 26, .subsImm .zr x2 32 false]
 
 /-- A guest memory access with its effective address in x1. -/
 def memTr (ea : List Instr) (body : List Instr) : Tr :=
-  { pre := ea ++ ramCheck, guard := some .hs, body }
+  { pre := ea ++ ramCheck, guard := some .ne, body }
 
 /-- Effective address of a D-form access into x1. -/
 def eaD (w : W) (upd : Bool) : List Instr :=
-  (if upd then [ldg x1 (rA w)] else ldA0 x1 w) ++ movi x2 (Ppc.simm w) ++
-  [.addReg false (.reg x1) (.reg x1) (.reg x2) .lsl 0]
+  if !upd && fld w 11 15 = 0 then movi x1 (Ppc.simm w)
+  else ldg x1 (rA w) :: addConst x1 x1 x2 (Ppc.simm w)
 
 /-- Effective address of an X-form access into x1. -/
 def eaX (w : W) (upd : Bool) : List Instr :=

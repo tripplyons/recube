@@ -87,6 +87,8 @@ variable (s : State)
 
 @[simp] theorem exec_movz (d : Reg) (imm : BitVec 16) (hw : Bool) :
     exec (.movz d imm hw) s = some (s.w (.reg d) (imm.setWidth 32 <<< (if hw then 16 else 0))) := by rw [exec]; try rfl
+@[simp] theorem exec_movn (d : Reg) (imm : BitVec 16) (hw : Bool) :
+    exec (.movn d imm hw) s = some (s.w (.reg d) (~~~(imm.setWidth 32 <<< (if hw then 16 else 0)))) := by rw [exec]; try rfl
 @[simp] theorem exec_movk (d : Reg) (imm : BitVec 16) (hw : Bool) :
     exec (.movk d imm hw) s = some (s.w (.reg d)
       ((s.r (.reg d) &&& ~~~((0xFFFF : W) <<< (if hw then 16 else 0))) ||| (imm.setWidth 32 <<< (if hw then 16 else 0)))) := by rw [exec]; try rfl
@@ -120,6 +122,16 @@ variable (s : State)
       some (if op.setsFlags then (s.w d r).flags r.msb (decide (r = 0)) false false else s.w d r) := by rw [exec]; try rfl
 @[simp] theorem exec_shiftv (sh : Shift) (d n m : RZ) :
     exec (.shiftv sh d n m) s = some (s.w d (sh.apply (s.r n) ((s.r m).toNat % 32))) := by rw [exec]; try rfl
+@[simp] theorem exec_bf (op : BfOp) (d n : RZ) (immr imms : Fin 32) :
+    exec (.bf op d n immr imms) s =
+      let (wmask, tmask) := bfMasks immr.val imms.val
+      let src := s.r n
+      let dst : W := if op = .bfm then s.r d else 0
+      let bot := (dst &&& ~~~wmask) ||| (src.rotateRight immr.val &&& wmask)
+      let top : W := if op = .sbfm then (if src.getLsbD imms.val then BitVec.allOnes 32 else 0) else dst
+      some (s.w d ((top &&& ~~~tmask) ||| (bot &&& tmask))) := by rw [exec]; try rfl
+@[simp] theorem exec_extr (d n m : RZ) (lsb : Fin 32) :
+    exec (.extr d n m lsb) s = some (s.w d (((s.r n ++ s.r m) >>> lsb.val).setWidth 32)) := by rw [exec]; try rfl
 @[simp] theorem exec_csel (op : CselOp) (d n m : RZ) (c : Cond) :
     exec (.csel op d n m c) s = some (s.w d (if c.holds s then s.r n else op.alt (s.r m))) := by rw [exec]; try rfl
 @[simp] theorem exec_madd (d n m a : RZ) : exec (.madd d n m a) s = some (s.w d (s.r a + s.r n * s.r m)) := by rw [exec]; try rfl
@@ -151,10 +163,95 @@ end ExecLemmas
 @[simp] theorem mem_ctx (s : State) (m : Mem) : ({ s with mem := m } : State).ctx = s.ctx := by cases s <;> rfl
 @[simp] theorem mem_mem (s : State) (m : Mem) : ({ s with mem := m } : State).mem = m := by cases s <;> rfl
 
+private theorem bv32_cases {P : Nat → Prop} (h : ∀ i, i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 ∨ i = 14 ∨ i = 15 ∨ i = 16 ∨ i = 17 ∨ i = 18 ∨ i = 19 ∨ i = 20 ∨ i = 21 ∨ i = 22 ∨ i = 23 ∨ i = 24 ∨ i = 25 ∨ i = 26 ∨ i = 27 ∨ i = 28 ∨ i = 29 ∨ i = 30 ∨ i = 31 → P i) :
+    ∀ i < 32, P i := fun i hi => h i (by omega)
+
 @[simp] theorem execAll_movi (d : Reg) (v : W) (s : State) : execAll (movi d v) s = s.w (.reg d) v := by
-  simp only [movi, execAll_cons, execAll_nil, exec_movz, exec_movk, Option.getD_some, r_w_same, w_w]
-  congr 1
-  apply BitVec.eq_of_getLsbD_eq; intro i hi
-  rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 ∨ i = 14 ∨ i = 15 ∨ i = 16 ∨ i = 17 ∨ i = 18 ∨ i = 19 ∨ i = 20 ∨ i = 21 ∨ i = 22 ∨ i = 23 ∨ i = 24 ∨ i = 25 ∨ i = 26 ∨ i = 27 ∨ i = 28 ∨ i = 29 ∨ i = 30 ∨ i = 31 by omega) with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> simp
+  have hv := v.isLt
+  have hz16 : (0 : BitVec 16).toNat = 0 := rfl
+  have hf16 : (0xFFFF : BitVec 16).toNat = 65535 := rfl
+  unfold movi; dsimp only
+  by_cases h1 : v.extractLsb' 16 16 = 0
+  · rw [if_pos h1]
+    have ht := congrArg BitVec.toNat h1
+    simp only [BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow, hz16] at ht
+    simp only [execAll_cons, execAll_nil, exec_movz, Option.getD_some, Bool.false_eq_true, if_false]
+    apply congrArg (s.w (.reg d)); apply BitVec.eq_of_toNat_eq
+    simp only [BitVec.toNat_shiftLeft, BitVec.toNat_setWidth, BitVec.extractLsb'_toNat, Nat.shiftLeft_eq, Nat.shiftRight_zero]
+    omega
+  · rw [if_neg h1]
+    by_cases h2 : v.extractLsb' 0 16 = 0
+    · rw [if_pos h2]
+      have ht := congrArg BitVec.toNat h2
+      simp only [BitVec.extractLsb'_toNat, Nat.shiftRight_zero, hz16] at ht
+      simp only [execAll_cons, execAll_nil, exec_movz, Option.getD_some, if_true]
+      apply congrArg (s.w (.reg d)); apply BitVec.eq_of_toNat_eq
+      rw [BitVec.toNat_shiftLeft, BitVec.toNat_setWidth, BitVec.extractLsb'_toNat, Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]
+      omega
+    · rw [if_neg h2]
+      by_cases h3 : v.extractLsb' 16 16 = 0xFFFF
+      · rw [if_pos h3]
+        have ht := congrArg BitVec.toNat h3
+        simp only [BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow, hf16] at ht
+        simp only [execAll_cons, execAll_nil, exec_movn, Option.getD_some, Bool.false_eq_true, if_false]
+        apply congrArg (s.w (.reg d)); apply BitVec.eq_of_toNat_eq
+        rw [BitVec.toNat_not, BitVec.toNat_shiftLeft, BitVec.toNat_setWidth, BitVec.toNat_not,
+          BitVec.extractLsb'_toNat, Nat.shiftLeft_eq, Nat.shiftRight_zero]
+        omega
+      · rw [if_neg h3]
+        by_cases h4 : v.extractLsb' 0 16 = 0xFFFF
+        · rw [if_pos h4]
+          have ht := congrArg BitVec.toNat h4
+          simp only [BitVec.extractLsb'_toNat, Nat.shiftRight_zero, hf16] at ht
+          simp only [execAll_cons, execAll_nil, exec_movn, Option.getD_some, if_true]
+          apply congrArg (s.w (.reg d)); apply BitVec.eq_of_toNat_eq
+          rw [BitVec.toNat_not, BitVec.toNat_shiftLeft, BitVec.toNat_setWidth, BitVec.toNat_not,
+            BitVec.extractLsb'_toNat, Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]
+          omega
+        · rw [if_neg h4]
+          simp only [execAll_cons, execAll_nil, exec_movz, exec_movk, Option.getD_some, r_w_same, w_w]
+          apply congrArg (s.w (.reg d)); apply BitVec.eq_of_getLsbD_eq; apply bv32_cases
+          rintro i (rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl) <;> simp
+
+private theorem imm12_eq (v : W) (hv : v.toNat < 4096) : (v.extractLsb' 0 12).setWidth 32 <<< 0 = v := by
+  apply BitVec.eq_of_toNat_eq; simp [Nat.mod_eq_of_lt hv]; omega
+
+private theorem imm12_sh_eq (v : W) (h1 : v.toNat % 4096 = 0) (h2 : v.toNat < 4096 * 4096) :
+    (v.extractLsb' 12 12).setWidth 32 <<< 12 = v := by
+  apply BitVec.eq_of_toNat_eq
+  simp [BitVec.toNat_shiftLeft, Nat.shiftLeft_eq]
+  omega
+
+@[simp] theorem execAll_addConst_toPpc (d n tmp : Reg) (v : W) (s : State) :
+    toPpc (execAll (addConst d n tmp v) s) = toPpc s := by
+  unfold addConst
+  repeat (first | split | simp [lsl0])
+
+@[simp] theorem execAll_addConst_ctx (d n tmp : Reg) (v : W) (s : State) :
+    (execAll (addConst d n tmp v) s).ctx = s.ctx := by
+  unfold addConst
+  repeat (first | split | simp [lsl0])
+
+@[simp] theorem execAll_addConst_mem (d n tmp : Reg) (v : W) (s : State) :
+    (execAll (addConst d n tmp v) s).mem = s.mem := by
+  unfold addConst
+  repeat (first | split | simp [lsl0])
+
+@[simp] theorem execAll_addConst_r (d n tmp : Reg) (v : W) (s : State) (hnt : tmp.idx.val ≠ n.idx.val) :
+    (execAll (addConst d n tmp v) s).r (.reg d) = s.r (.reg n) + v := by
+  unfold addConst
+  split
+  · rename_i h0; subst h0; split <;> (try rename_i he; subst he) <;> simp [lsl0]
+  · split
+    · rename_i h1; simp [imm12_eq v h1]
+    · split
+      · rename_i _ h2; simp [imm12_eq (-v) h2]
+      · split
+        · rename_i _ _ h3; simp only [Bool.and_eq_true, decide_eq_true_eq] at h3
+          simp [imm12_sh_eq v h3.1 h3.2]
+        · split
+          · rename_i _ _ _ h4; simp only [Bool.and_eq_true, decide_eq_true_eq] at h4
+            simp [imm12_sh_eq (-v) h4.1 h4.2]
+          · simp [hnt]
 
 end Proof

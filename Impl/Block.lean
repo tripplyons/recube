@@ -1,7 +1,7 @@
 import Impl.Translate
 
 /-! The code of one block: the translations of consecutive guest instructions, joined
-so that only the last one updates the guest PC. -/
+so that only the ending updates or branches on the guest PC, with MSR[FP] checks hoisted. -/
 namespace Impl
 open Spec Arm
 
@@ -42,10 +42,14 @@ def preOf (body : List Instr) : List Instr := body.take (body.length - 3)
 
 def chainableTr (t : Tr) : Bool := chainable t.body && pcFree t.pre
 
-/-- The translations of the guest instructions of a block starting at `pc`. All but
-the last are chainable. Stops after `fuel` instructions, after code that is not
-chainable, or before an address in `stop`. -/
-def gather (img : Image) (stop : W → Bool) : Nat → W → Option (List Tr)
+/-- Does a translation write MSR? -/
+def writesMSR (t : Tr) : Bool :=
+  (t.pre ++ preOf t.body).any (writesSlot slotMSR)
+
+/-- The guest words and translations of a block starting at `pc`. All but the last are
+chainable. Stops after `fuel` instructions, after code that is not chainable, or before
+an address in `stop`. -/
+def gather (img : Image) (stop : W → Bool) : Nat → W → Option (List (W × Tr))
   | 0, _ => none
   | n + 1, pc =>
     match img.fetch pc with
@@ -56,9 +60,9 @@ def gather (img : Image) (stop : W → Bool) : Nat → W → Option (List Tr)
       | some t =>
         if chainableTr t && !stop (pc + 4) then
           match gather img stop n (pc + 4) with
-          | some ts => some (t :: ts)
-          | none => some [t]
-        else some [t]
+          | some ts => some ((w, t) :: ts)
+          | none => some [(w, t)]
+        else some [(w, t)]
 
 /-- One step of block code: an instruction, or a stop when `c` holds that first runs
 `stub`. -/
@@ -81,23 +85,32 @@ def stub (pc : W) : List Instr :=
 def fpCheck : List Instr :=
   [.ldrC x3 slotMSR] ++ movi x4 ((1 : W) <<< 13) ++ [.log .ands .zr (.reg x3) (.reg x4) .lsl 0]
 
-/-- The MSR[FP] check of a floating-point instruction at `pc`. -/
-def fpItems (pc : W) (t : Tr) : List Item :=
-  if t.fp then fpCheck.map .op ++ [.exitIf .eq (stub pc)] else []
+/-- The MSR[FP] check of a floating-point instruction at `pc`, omitted when MSR[FP] was
+already verified earlier in the block. -/
+def fpItems (pc : W) (t : Tr) (fpKnown : Bool) : List Item :=
+  if t.fp && !fpKnown then fpCheck.map .op ++ [.exitIf .eq (stub pc)] else []
 
-/-- Items for the instruction at `pc`, after the MSR[FP] check. The last instruction of
-a block first stores its PC and keeps its full body; the others drop their PC update. -/
+/-- Items for the instruction at `pc`, after the MSR[FP] check. When `last` is true, stores
+its PC and keeps its full body; otherwise drops its PC update. -/
 def trItems0 (pc : W) (t : Tr) (last : Bool) : List Item :=
   ((if last then movi x3 pc ++ [Instr.strC (.reg x3) slotPC] else []) ++ t.pre).map .op ++
   (match t.guard with | some c => [.exitIf c (stub pc)] | none => []) ++
   (if last then t.body else preOf t.body).map .op
 
-def trItems (pc : W) (t : Tr) (last : Bool) : List Item := fpItems pc t ++ trItems0 pc t last
+def trItems (pc : W) (t : Tr) (last fpKnown : Bool) : List Item :=
+  fpItems pc t fpKnown ++ trItems0 pc t last
 
-def blockItems : W → List Tr → List Item
-  | _, [] => []
-  | pc, [t] => trItems pc t true
-  | pc, t :: ts => trItems pc t false ++ blockItems (pc + 4) ts
+/-- Split a non-empty gathered block into prefix items (all instructions before the last)
+and the last instruction's PC, guest word, translation, and known-FP status. -/
+def splitItems (pc : W) (fpKnown : Bool) : List (W × Tr) → Option (List Item × W × W × Tr × Bool)
+  | [] => none
+  | [(w, t)] => some ([], pc, w, t, fpKnown)
+  | (_, t) :: r =>
+    let fpNext := (fpKnown || t.fp) && !writesMSR t
+    match splitItems (pc + 4) fpNext r with
+    | none => none
+    | some (rest, lastPC, lw, lt, lfp) =>
+      some (trItems pc t false fpKnown ++ rest, lastPC, lw, lt, lfp)
 
 /-- Every instruction in `items`, stubs included. -/
 def itemInstrs : List Item → List Instr
@@ -105,15 +118,27 @@ def itemInstrs : List Item → List Instr
   | .op i :: r => i :: itemInstrs r
   | .exitIf _ stub :: r => stub ++ itemInstrs r
 
-/-- Code for the guest code at `pc`, without its tail, and the address of its last
-guest instruction. -/
-def rawAt (img : Image) (stop : W → Bool) (len : Nat) (pc : W) : Option (List Instr × W) :=
+/-- A block before its ending is lowered to concrete block-index jumps. -/
+structure RawBlock where
+  entry : W
+  pref : List Item
+  lastPC : W
+  lastWord : W
+  lastTr : Tr
+  lastFp : Bool
+
+/-- Build a `RawBlock` starting at `pc`. -/
+def rawAt (img : Image) (stop : W → Bool) (len : Nat) (pc : W) : Option RawBlock :=
   match gather img stop len pc with
   | none => none
   | some ts =>
-    let items := blockItems pc ts
-    if (itemInstrs items).all isData then
-      some (compile 0 items, pc + BitVec.ofNat 32 (4 * (ts.length - 1)))
-    else none
+    match splitItems pc false ts with
+    | none => none
+    | some (pref, lastPC, lw, lt, lfp) =>
+      if (itemInstrs pref).all isData &&
+         (itemInstrs (trItems lastPC lt true lfp)).all isData &&
+         (itemInstrs (trItems lastPC lt false lfp)).all isData then
+        some { entry := pc, pref, lastPC, lastWord := lw, lastTr := lt, lastFp := lfp }
+      else none
 
 end Impl

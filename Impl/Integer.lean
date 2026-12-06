@@ -6,19 +6,21 @@ namespace Impl
 open Spec Arm
 
 /-- Replace CR field `f` with LT, GT, EQ from the flags of a preceding compare and
-XER[SO]. Clobbers x5-x12. -/
+XER[SO]. Clobbers x6-x11. -/
 def crTail (f : Nat) (signed : Bool) : List Instr :=
   let sh := 28 - 4 * f
-  movi x5 8 ++ [.csel .csel (.reg x6) (.reg x5) .zr (if signed then .lt else .lo)] ++
-  movi x5 4 ++ [.csel .csel (.reg x7) (.reg x5) .zr (if signed then .gt else .hi)] ++
-  movi x5 2 ++ [.csel .csel (.reg x8) (.reg x5) .zr .eq,
-    .ldrC x9 slotXER, .log .orr (.reg x10) .zr (.reg x9) .lsr 31,
-    lsl0 .orr x6 x6 x7, lsl0 .orr x6 x6 x8, lsl0 .orr x6 x6 x10,
-    .ldrC x11 slotCR] ++
-  movi x12 (~~~((0xF : W) <<< sh)) ++ [lsl0 .and x11 x11 x12] ++
-  movi x12 0xF ++ [lsl0 .and x6 x6 x12,
-    .log .orr (.reg x11) (.reg x11) (.reg x6) .lsl (Fin.ofNat 32 sh),
-    .strC (.reg x11) slotCR]
+  let immr := Fin.ofNat 32 ((32 - sh) % 32)
+  [.csel .csinc (.reg x6) .zr .zr (if signed then .ge else .hs),
+   .csel .csinc (.reg x7) .zr .zr (if signed then .le else .ls),
+   .csel .csinc (.reg x8) .zr .zr .ne,
+   .ldrC x9 slotXER,
+   .log .orr (.reg x6) (.reg x7) (.reg x6) .lsl 1,
+   .log .orr (.reg x10) .zr (.reg x9) .lsr 31,
+   .log .orr (.reg x8) (.reg x10) (.reg x8) .lsl 1,
+   .log .orr (.reg x6) (.reg x8) (.reg x6) .lsl 2,
+   .ldrC x11 slotCR,
+   .bf .bfm (.reg x11) (.reg x6) immr 3,
+   .strC (.reg x11) slotCR]
 
 /-- Replace CR field `f` with the comparison of `a` and `b` and XER[SO]. -/
 def crCompare (f : Nat) (signed : Bool) (a : Reg) (b : RZ) : List Instr :=
@@ -30,15 +32,15 @@ def rec0 (w : W) (r : Reg) : List Instr :=
 
 /-- `XER[CA] := (x6 ≠ 0)`, where x6 holds 0 or 1. -/
 def setCa : List Instr :=
-  [.ldrC x9 slotXER] ++ movi x10 (~~~(0x20000000 : W)) ++
-  [lsl0 .and x9 x9 x10, .log .orr (.reg x9) (.reg x9) (.reg x6) .lsl 29, .strC (.reg x9) slotXER]
+  [.ldrC x9 slotXER, .bf .bfm (.reg x9) (.reg x6) 3 0, .strC (.reg x9) slotXER]
 
 /-- `x6 := C ? 1 : 0` from the carry flag. -/
-def carryToX6 : List Instr := movi x5 1 ++ [.csel .csel (.reg x6) (.reg x5) .zr .hs]
+def carryToX6 : List Instr := [.csel .csinc (.reg x6) .zr .zr .lo]
 
 /-- `x0 := rotl(x4, sh)`. -/
 def rotl (sh : Nat) : List Instr :=
-  movi x5 (BitVec.ofNat 32 ((32 - sh) % 32)) ++ [.shiftv .ror (.reg x0) (.reg x4) (.reg x5)]
+  if sh % 32 = 0 then [lsl0 .orr x0 x4 x4]
+  else [.extr (.reg x0) (.reg x4) (.reg x4) (Fin.ofNat 32 ((32 - sh % 32) % 32))]
 
 /-- Opcode 31 X-form logical instructions writing rA. Value in x0, carry setup included. -/
 def tr31logical (w : W) (xo : Nat) : Option (List Instr) :=
@@ -52,11 +54,11 @@ def tr31logical (w : W) (xo : Nat) : Option (List Instr) :=
   | 284 => fin (s ++ b ++ [lsl0 .eor x0 x4 x2, notR x0 x0])
   | 316 => fin (s ++ b ++ [lsl0 .eor x0 x4 x2])
   | 412 => fin (s ++ b ++ [lsl0 .orn x0 x4 x2])
-  | 444 => fin (s ++ b ++ [lsl0 .orr x0 x4 x2])
+  | 444 => if rD w = rB w then fin [ldg x0 (rD w)] else fin (s ++ b ++ [lsl0 .orr x0 x4 x2])
   | 476 => fin (s ++ b ++ [lsl0 .and x0 x4 x2, notR x0 x0])
   | 26 => fin (s ++ [.clz (.reg x0) (.reg x4)])
-  | 922 => fin (s ++ [.log .orr (.reg x0) .zr (.reg x4) .lsl 16, .log .orr (.reg x0) .zr (.reg x0) .asr 16])
-  | 954 => fin (s ++ [.log .orr (.reg x0) .zr (.reg x4) .lsl 24, .log .orr (.reg x0) .zr (.reg x0) .asr 24])
+  | 922 => fin (s ++ [.bf .sbfm (.reg x0) (.reg x4) 0 15])
+  | 954 => fin (s ++ [.bf .sbfm (.reg x0) (.reg x4) 0 7])
   | 24 => fin (s ++ b ++ [.shiftv .lsl (.reg x0) (.reg x4) (.reg x2)] ++ movi x5 ((1 : W) <<< 5) ++
       [.log .ands .zr (.reg x2) (.reg x5) .lsl 0, .csel .csel (.reg x0) .zr (.reg x0) .ne])
   | 536 => fin (s ++ b ++ [.shiftv .lsr (.reg x0) (.reg x4) (.reg x2)] ++ movi x5 ((1 : W) <<< 5) ++
